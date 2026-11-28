@@ -25,6 +25,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   final Set<String> _intents = {};
   String? _experience;
   bool _customServer = false;
+  String _preset = 'unredacted.org';
   final _serverController = TextEditingController();
 
   @override
@@ -42,7 +43,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   String get _server {
-    if (!_customServer) return 'matrix.org';
+    if (!_customServer) return _preset;
     return _serverController.text
         .trim()
         .replaceFirst(RegExp(r'^https?://'), '')
@@ -66,7 +67,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   Future<void> _finish({required bool signUp}) async {
     final state = PrismScope.read(context);
     await state.completeOnboarding(
-      homeserver: _server.isEmpty ? 'matrix.org' : _server,
+      homeserver: _server.isEmpty ? _preset : _server,
       accent: state.accent,
       wantsSignUp: signUp,
       intents: _intents.toList(),
@@ -424,15 +425,32 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   List<Widget> _serverOptions(PrismAccent accent) {
     return [
       OptionCard(
-        title: 'matrix.org',
-        subtitle: 'Free, public and the most popular',
+        title: 'unredacted.org',
+        subtitle: 'Free, privacy-focused. Sign up right here in Prism',
         leading: OptionGlyph(
-          icon: CupertinoIcons.cloud_fill,
+          icon: CupertinoIcons.lock_shield_fill,
           color: accent.color,
         ),
         trailing: _Pill(label: 'Recommended', color: accent.color),
-        selected: !_customServer,
-        onTap: () => setState(() => _customServer = false),
+        selected: !_customServer && _preset == 'unredacted.org',
+        onTap: () => setState(() {
+          _customServer = false;
+          _preset = 'unredacted.org';
+        }),
+      ),
+      const SizedBox(height: 12),
+      OptionCard(
+        title: 'matrix.org',
+        subtitle: 'The biggest server. Sign up on its website',
+        leading: const OptionGlyph(
+          icon: CupertinoIcons.cloud_fill,
+          color: Color(0xFF007AFF),
+        ),
+        selected: !_customServer && _preset == 'matrix.org',
+        onTap: () => setState(() {
+          _customServer = false;
+          _preset = 'matrix.org';
+        }),
       ),
       const SizedBox(height: 12),
       OptionCard(
@@ -622,7 +640,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                       Expanded(
                         child: _StatTile(
                           label: 'Server',
-                          value: _server.isEmpty ? 'matrix.org' : _server,
+                          value: _server.isEmpty ? _preset : _server,
                           icon: CupertinoIcons.cloud_fill,
                           color: const Color(0xFF007AFF),
                           delay: 0,

@@ -93,7 +93,8 @@ void main() {
     await tap(tester, 'alex@matrix.org');
     await tap(tester, 'Check');
     expect(find.text('Not quite'), findsOneWidget);
-    expect(find.textContaining('Correct answer'), findsOneWidget);
+    expect(find.textContaining('The answer is'), findsOneWidget);
+    expect(find.text('SERVER'), findsOneWidget);
     await tap(tester, 'Got it');
     expect(find.text('Another server'), findsOneWidget);
     await tester.enterText(find.byType(CupertinoTextField), 'chat.example.org');

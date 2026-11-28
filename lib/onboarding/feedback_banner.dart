@@ -18,13 +18,20 @@ class FeedbackBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tone = correct ? PrismColors.success : PrismColors.danger;
-    final soft = (correct ? PrismColors.successSoft : PrismColors.dangerSoft)
-        .resolveFrom(context);
+    final soft = Color.alphaBlend(
+      tone.withValues(alpha: 0.1),
+      CupertinoColors.systemBackground.resolveFrom(context),
+    );
     return Semantics(
       liveRegion: true,
       child: Container(
         width: double.infinity,
-        color: soft,
+        decoration: BoxDecoration(
+          color: soft,
+          border: Border(
+            top: BorderSide(color: tone.withValues(alpha: 0.35), width: 1),
+          ),
+        ),
         padding: EdgeInsets.fromLTRB(
           20,
           18,
@@ -51,7 +58,7 @@ class FeedbackBanner extends StatelessWidget {
                         correct
                             ? CupertinoIcons.checkmark_alt
                             : CupertinoIcons.xmark,
-                        color: CupertinoColors.white,
+                        color: const Color(0xFFFFFFFF),
                         size: 18,
                       ),
                     ),
@@ -69,7 +76,11 @@ class FeedbackBanner extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   detail,
-                  style: TextStyle(fontSize: 16, color: tone, height: 1.3),
+                  style: TextStyle(
+                    fontSize: 16,
+                    height: 1.3,
+                    color: CupertinoColors.secondaryLabel.resolveFrom(context),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 ChunkyButton(

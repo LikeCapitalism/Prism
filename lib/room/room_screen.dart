@@ -1,0 +1,396 @@
+import 'dart:async';
+
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:matrix/matrix.dart';
+
+import '../state/app_state.dart';
+import '../utils/format.dart';
+import '../widgets/avatar.dart';
+import 'composer.dart';
+import 'message_bubble.dart';
+
+class RoomScreen extends StatefulWidget {
+  const RoomScreen({super.key, required this.roomId, this.embedded = false});
+
+  final String roomId;
+  final bool embedded;
+
+  @override
+  State<RoomScreen> createState() => _RoomScreenState();
+}
+
+class _RoomScreenState extends State<RoomScreen> {
+  Timeline? _timeline;
+  Room? _room;
+  final _scroll = ScrollController();
+  bool _loadingHistory = false;
+  String? _markedRead;
+  StreamSubscription<Object?>? _typingSub;
+
+  static const _bubbleTypes = {
+    EventTypes.Message,
+    EventTypes.Sticker,
+    EventTypes.Encrypted,
+  };
+
+  static const _noticeTypes = {
+    EventTypes.RoomMember,
+    EventTypes.RoomName,
+    EventTypes.RoomTopic,
+    EventTypes.RoomCreate,
+    EventTypes.Encryption,
+    EventTypes.RoomAvatar,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_maybeLoadHistory);
+    _open();
+  }
+
+  Future<void> _open() async {
+    final client = PrismScope.read(context).client;
+    final room = client.getRoomById(widget.roomId);
+    if (room == null) return;
+    _room = room;
+    _typingSub = room.client.onSync.stream
+        .where((s) => s.rooms?.join?.containsKey(room.id) ?? false)
+        .listen((_) {
+          if (mounted) setState(() {});
+        });
+    final timeline = await room.getTimeline(
+      onUpdate: () {
+        if (!mounted) return;
+        setState(() {});
+        _markRead();
+      },
+    );
+    if (!mounted) {
+      timeline.cancelSubscriptions();
+      return;
+    }
+    setState(() => _timeline = timeline);
+    _markRead();
+    if (_visible(timeline).length < 20 && timeline.canRequestHistory) {
+      _loadHistory();
+    }
+  }
+
+  void _markRead() {
+    final timeline = _timeline;
+    final room = _room;
+    if (timeline == null || room == null || timeline.events.isEmpty) return;
+    final latest = timeline.events.firstWhere(
+      (e) => e.status.isSynced,
+      orElse: () => timeline.events.first,
+    );
+    if (!latest.status.isSynced || latest.eventId == _markedRead) return;
+    if (!room.isUnread && room.fullyRead == latest.eventId) return;
+    _markedRead = latest.eventId;
+    room
+        .setReadMarker(latest.eventId, mRead: latest.eventId)
+        .catchError((_) {});
+  }
+
+  void _maybeLoadHistory() {
+    if (!_scroll.hasClients) return;
+    if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 600) {
+      _loadHistory();
+    }
+  }
+
+  Future<void> _loadHistory() async {
+    final timeline = _timeline;
+    if (timeline == null || _loadingHistory || !timeline.canRequestHistory) {
+      return;
+    }
+    setState(() => _loadingHistory = true);
+    try {
+      await timeline.requestHistory();
+    } catch (e) {
+      Logs().w('History request failed', e);
+    } finally {
+      if (mounted) setState(() => _loadingHistory = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _typingSub?.cancel();
+    _timeline?.cancelSubscriptions();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  bool _isBubble(Event e) =>
+      _bubbleTypes.contains(e.type) &&
+      e.relationshipType != RelationshipTypes.edit;
+
+  bool _isNotice(Event e) {
+    if (!_noticeTypes.contains(e.type)) return false;
+    if (e.type == EventTypes.RoomMember) {
+      final now = e.content.tryGet<String>('membership');
+      final before = e.prevContent?.tryGet<String>('membership');
+      return now != before;
+    }
+    return true;
+  }
+
+  List<Event> _visible(Timeline timeline) => timeline.events
+      .where((e) => _isBubble(e) || _isNotice(e))
+      .toList(growable: false);
+
+  bool _groups(Event a, Event b) =>
+      _isBubble(a) &&
+      _isBubble(b) &&
+      a.senderId == b.senderId &&
+      a.originServerTs.difference(b.originServerTs).abs() <
+          const Duration(minutes: 5);
+
+  bool _needsHeader(Event e, Event? older) {
+    if (older == null) return true;
+    final gap = e.originServerTs.difference(older.originServerTs);
+    return !PrismFormat.sameDay(e.originServerTs, older.originServerTs) ||
+        gap > const Duration(minutes: 30);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final room = _room;
+    if (room == null) {
+      return const CupertinoPageScaffold(
+        child: Center(child: Text('This chat is no longer available.')),
+      );
+    }
+    final accent = PrismScope.of(context).accent.color;
+    final name = room.getLocalizedDisplayname(PrismFormat.i18n);
+    final typing = room.typingUsers
+        .where((u) => u.id != room.client.userID)
+        .toList();
+    final subtitle = typing.isNotEmpty
+        ? (typing.length == 1
+              ? '${typing.first.calcDisplayname()} is typing…'
+              : '${typing.length} people are typing…')
+        : room.isDirectChat
+        ? (room.encrypted ? 'End-to-end encrypted' : 'Direct message')
+        : '${room.summary.mJoinedMemberCount ?? room.getParticipants().length} members';
+
+    final timeline = _timeline;
+    final events = timeline == null ? const <Event>[] : _visible(timeline);
+
+    return CupertinoPageScaffold(
+      navigationBar: CupertinoNavigationBar(
+        automaticallyImplyLeading: !widget.embedded,
+        previousPageTitle: widget.embedded ? null : 'Chats',
+        middle: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PrismAvatar(
+              name: name,
+              mxc: room.avatar,
+              client: room.client,
+              size: 30,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Text(
+                      subtitle,
+                      key: ValueKey(subtitle),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                        color: typing.isNotEmpty
+                            ? accent
+                            : CupertinoColors.secondaryLabel.resolveFrom(
+                                context,
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: timeline == null
+                  ? const Center(child: CupertinoActivityIndicator())
+                  : CupertinoScrollbar(
+                      controller: _scroll,
+                      child: ListView.builder(
+                        controller: _scroll,
+                        reverse: true,
+                        padding: const EdgeInsets.only(bottom: 8, top: 8),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        itemCount: events.length + 1,
+                        itemBuilder: (context, i) {
+                          if (i == events.length) {
+                            return _HistoryFooter(
+                              loading: _loadingHistory,
+                              canLoad: timeline.canRequestHistory,
+                              encrypted: room.encrypted,
+                            );
+                          }
+                          final event = events[i];
+                          final newer = i > 0 ? events[i - 1] : null;
+                          final older = i + 1 < events.length
+                              ? events[i + 1]
+                              : null;
+                          final header = _needsHeader(event, older);
+                          final child = _isBubble(event)
+                              ? MessageBubble(
+                                  key: ValueKey(event.eventId),
+                                  event: event,
+                                  timeline: timeline,
+                                  own: event.senderId == room.client.userID,
+                                  joinsAbove:
+                                      !header &&
+                                      older != null &&
+                                      _groups(event, older),
+                                  joinsBelow:
+                                      newer != null &&
+                                      !_needsHeader(newer, event) &&
+                                      _groups(newer, event),
+                                  showSender: true,
+                                )
+                              : _SystemNote(event: event);
+                          if (!header) return child;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _TimeHeader(time: event.originServerTs),
+                              child,
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+            ),
+            if (room.membership == Membership.join) Composer(room: room),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimeHeader extends StatelessWidget {
+  const _TimeHeader({required this.time});
+
+  final DateTime time;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 4),
+      child: Text(
+        PrismFormat.dayHeader(time),
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: CupertinoColors.secondaryLabel.resolveFrom(context),
+        ),
+      ),
+    );
+  }
+}
+
+class _SystemNote extends StatelessWidget {
+  const _SystemNote({required this.event});
+
+  final Event event;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = event.type == EventTypes.Encryption
+        ? 'Messages in this chat are end-to-end encrypted.'
+        : event.calcLocalizedBody(PrismFormat.i18n);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (event.type == EventTypes.Encryption)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Icon(
+                CupertinoIcons.lock_fill,
+                size: 12,
+                color: CupertinoColors.secondaryLabel.resolveFrom(context),
+              ),
+            ),
+          Flexible(
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                color: CupertinoColors.secondaryLabel.resolveFrom(context),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryFooter extends StatelessWidget {
+  const _HistoryFooter({
+    required this.loading,
+    required this.canLoad,
+    required this.encrypted,
+  });
+
+  final bool loading;
+  final bool canLoad;
+  final bool encrypted;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading || canLoad) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: CupertinoActivityIndicator(),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(32, 24, 32, 8),
+      child: Text(
+        encrypted
+            ? 'This is the beginning of the chat.\nMessages are end-to-end encrypted.'
+            : 'This is the beginning of the chat.',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 13,
+          color: CupertinoColors.secondaryLabel.resolveFrom(context),
+        ),
+      ),
+    );
+  }
+}

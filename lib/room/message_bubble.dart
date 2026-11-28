@@ -61,7 +61,7 @@ class MessageBubble extends StatelessWidget {
         ? accent.color
         : PrismColors.incomingBubble.resolveFrom(context);
     final textColor = own
-        ? CupertinoColors.white
+        ? accent.on
         : CupertinoColors.label.resolveFrom(context);
 
     final bubble = Container(

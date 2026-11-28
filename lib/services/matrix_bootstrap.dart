@@ -48,7 +48,11 @@ abstract final class MatrixBootstrap {
               vodozemacInit: () => vod.init(),
             )
           : NativeImplementations.dummy,
-      supportedLoginTypes: {AuthenticationTypes.password},
+      supportedLoginTypes: {
+        AuthenticationTypes.password,
+        AuthenticationTypes.sso,
+        AuthenticationTypes.token,
+      },
       logLevel: kReleaseMode ? Level.warning : Level.info,
     );
 

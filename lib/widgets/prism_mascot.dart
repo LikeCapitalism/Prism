@@ -168,7 +168,9 @@ class _MascotPainter extends CustomPainter {
     final light = hsl
         .withLightness((hsl.lightness + 0.16).clamp(0.0, 1.0))
         .toColor();
-    final dark = PrismAccent('', color).lip;
+    final dark = hsl
+        .withLightness((hsl.lightness - 0.14).clamp(0.0, 1.0))
+        .toColor();
 
     canvas.drawPath(
       body,
@@ -247,13 +249,17 @@ class _MascotPainter extends CustomPainter {
     }
   }
 
+  Color get _ink => color.computeLuminance() < 0.08
+      ? const Color(0xFFF2F2F7)
+      : const Color(0xFF1C1C1E);
+
   void _paintEye(Canvas canvas, Offset c, double s) {
     final openness = mood == MascotMood.excited ? 1.0 : 1 - blink;
     final w = s * 0.13;
     final h = s * 0.15 * openness.clamp(0.08, 1.0);
     if (mood == MascotMood.excited) {
       final p = Paint()
-        ..color = const Color(0xFF1C1C1E)
+        ..color = _ink
         ..style = PaintingStyle.stroke
         ..strokeWidth = s * 0.035
         ..strokeCap = StrokeCap.round;
@@ -272,6 +278,15 @@ class _MascotPainter extends CustomPainter {
       Rect.fromCenter(center: c, width: w, height: h),
       Paint()..color = const Color(0xFFFFFFFF),
     );
+    if (color.computeLuminance() > 0.6) {
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: w, height: h),
+        Paint()
+          ..color = const Color(0x331C1C1E)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = s * 0.008,
+      );
+    }
     if (openness < 0.25) return;
     final look = mood == MascotMood.curious
         ? Offset(s * 0.015, -s * 0.012)
@@ -293,7 +308,7 @@ class _MascotPainter extends CustomPainter {
 
   void _paintMouth(Canvas canvas, Offset c, double s) {
     final stroke = Paint()
-      ..color = const Color(0xFF1C1C1E)
+      ..color = _ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = s * 0.03
       ..strokeCap = StrokeCap.round;
@@ -313,7 +328,7 @@ class _MascotPainter extends CustomPainter {
             c.dy - s * 0.01,
           )
           ..close();
-        canvas.drawPath(path, Paint()..color = const Color(0xFF1C1C1E));
+        canvas.drawPath(path, Paint()..color = _ink);
         canvas.drawOval(
           Rect.fromCenter(
             center: Offset(c.dx, c.dy + s * 0.04),
@@ -326,7 +341,7 @@ class _MascotPainter extends CustomPainter {
         canvas.drawCircle(
           Offset(c.dx + s * 0.01, c.dy + s * 0.015),
           s * 0.025,
-          Paint()..color = const Color(0xFF1C1C1E),
+          Paint()..color = _ink,
         );
       case MascotMood.sad:
         final path = Path()

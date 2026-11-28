@@ -247,8 +247,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                   key: const ValueKey('banner'),
                   correct: _quizPick == _quizAnswer,
                   detail: _quizPick == _quizAnswer
-                      ? 'Matrix IDs start with @, then your name, a colon and your server.'
-                      : 'Correct answer: ${_quizOptions[_quizAnswer]}',
+                      ? 'That’s a Matrix ID. You’ll get one just like it.'
+                      : 'The answer is ${_quizOptions[_quizAnswer]}',
                   onContinue: _next,
                 )
               : Container(
@@ -480,11 +480,26 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           padding: const EdgeInsets.only(bottom: 12),
           child: OptionCard(
             title: _quizOptions[i],
-            leading: _KeyCap(label: '${i + 1}', tone: _quizTone(i)),
+            mono: true,
+            centered: true,
             tone: _quizTone(i),
+            dimmed: _quizChecked && i != _quizAnswer && i != _quizPick,
+            trailing: _quizChecked && (i == _quizAnswer || i == _quizPick)
+                ? _ResultMark(correct: i == _quizAnswer)
+                : null,
             onTap: _quizChecked ? null : () => setState(() => _quizPick = i),
           ),
         ),
+      AnimatedSize(
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+        child: _quizChecked
+            ? const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: _IdAnatomy(),
+              )
+            : const SizedBox(width: double.infinity),
+      ),
     ];
   }
 
@@ -575,7 +590,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       spacing: 18,
       runSpacing: 18,
       children: [
-        for (final accent in PrismAccent.all)
+        for (final accent in state.accents)
           Semantics(
             button: true,
             selected: accent == current,
@@ -609,10 +624,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                     ],
                   ),
                   child: accent == current
-                      ? const Icon(
-                          CupertinoIcons.checkmark_alt,
-                          color: CupertinoColors.white,
-                        )
+                      ? Icon(CupertinoIcons.checkmark_alt, color: accent.on)
                       : null,
                 ),
               ),
@@ -793,34 +805,105 @@ class _SignalBars extends StatelessWidget {
   }
 }
 
-class _KeyCap extends StatelessWidget {
-  const _KeyCap({required this.label, required this.tone});
+class _ResultMark extends StatelessWidget {
+  const _ResultMark({required this.correct});
 
-  final String label;
-  final OptionTone tone;
+  final bool correct;
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (tone) {
-      OptionTone.correct => PrismColors.success,
-      OptionTone.wrong => PrismColors.danger,
-      OptionTone.selected => PrismScope.of(context).accent.color,
-      OptionTone.neutral => CupertinoColors.systemGrey.resolveFrom(context),
-    };
+    final color = correct ? PrismColors.success : PrismColors.danger;
     return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: color.withValues(alpha: 0.5), width: 2),
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      child: Icon(
+        correct ? CupertinoIcons.checkmark_alt : CupertinoIcons.xmark,
+        size: 15,
+        color: const Color(0xFFFFFFFF),
       ),
-      alignment: Alignment.center,
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w700,
-          fontSize: 15,
+    );
+  }
+}
+
+class _IdAnatomy extends StatelessWidget {
+  const _IdAnatomy();
+
+  @override
+  Widget build(BuildContext context) {
+    final secondary = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final label = CupertinoColors.label.resolveFrom(context);
+    final faint = CupertinoColors.tertiaryLabel.resolveFrom(context);
+    const mono = ['SF Mono', 'Consolas', 'DejaVu Sans Mono', 'monospace'];
+
+    Widget part(String text, String caption, {bool muted = false}) =>
+        IntrinsicWidth(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                text,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Menlo',
+                  fontFamilyFallback: mono,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: muted ? faint : label,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                height: 2,
+                margin: const EdgeInsets.symmetric(horizontal: 2),
+                decoration: BoxDecoration(
+                  color: caption.isEmpty
+                      ? const Color(0x00000000)
+                      : PrismColors.cardBorder.resolveFrom(context),
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                caption,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.6,
+                  color: secondary,
+                ),
+              ),
+            ],
+          ),
+        );
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, 12 * (1 - t)),
+          child: child,
+        ),
+      ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+        decoration: BoxDecoration(
+          color: CupertinoColors.secondarySystemBackground.resolveFrom(context),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            part('@alex', 'NAME'),
+            part(':', '', muted: true),
+            part('matrix.org', 'SERVER'),
+          ],
         ),
       ),
     );
@@ -890,8 +973,8 @@ class _StatTile extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Text(
                 label.toUpperCase(),
-                style: const TextStyle(
-                  color: CupertinoColors.white,
+                style: TextStyle(
+                  color: onColor(color),
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.6,

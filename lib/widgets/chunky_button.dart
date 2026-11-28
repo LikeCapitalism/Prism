@@ -57,7 +57,7 @@ class _ChunkyButtonState extends State<ChunkyButton> {
         lip = _enabled
             ? (widget.lipColor ?? PrismAccent('', fill).lip)
             : CupertinoColors.systemGrey4.resolveFrom(context);
-        text = _enabled ? CupertinoColors.white : disabledText;
+        text = _enabled ? onColor(fill) : disabledText;
       case ChunkyStyle.outline:
         fill = PrismColors.card.resolveFrom(context);
         lip = PrismColors.cardLip.resolveFrom(context);

@@ -1,0 +1,569 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:matrix/matrix.dart';
+
+import '../state/app_state.dart';
+import '../utils/format.dart';
+import '../widgets/avatar.dart';
+import '../widgets/chunky_button.dart';
+import '../widgets/prism_mascot.dart';
+import 'new_chat_sheet.dart';
+
+class ChatList extends StatefulWidget {
+  const ChatList({
+    super.key,
+    required this.onOpenRoom,
+    this.selectedRoomId,
+    this.onOpenSettings,
+  });
+
+  final void Function(String roomId) onOpenRoom;
+  final String? selectedRoomId;
+  final VoidCallback? onOpenSettings;
+
+  @override
+  State<ChatList> createState() => _ChatListState();
+}
+
+class _ChatListState extends State<ChatList> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _newChat() => NewChatSheet.show(context, onOpen: widget.onOpenRoom);
+
+  Future<void> _actions(Room room) async {
+    final invite = room.membership == Membership.invite;
+    await showCupertinoModalPopup<void>(
+      context: context,
+      builder: (sheetContext) => CupertinoActionSheet(
+        title: Text(room.getLocalizedDisplayname(PrismFormat.i18n)),
+        actions: [
+          if (!invite)
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(sheetContext);
+                final wasUnread = room.isUnread;
+                room.markUnread(!wasUnread);
+                final last = room.lastEvent;
+                if (wasUnread && last != null) {
+                  room.setReadMarker(last.eventId, mRead: last.eventId);
+                }
+              },
+              child: Text(room.isUnread ? 'Mark as Read' : 'Mark as Unread'),
+            ),
+          CupertinoActionSheetAction(
+            isDestructiveAction: true,
+            onPressed: () {
+              Navigator.pop(sheetContext);
+              room.leave();
+            },
+            child: Text(invite ? 'Decline Invite' : 'Leave Chat'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.pop(sheetContext),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = PrismScope.of(context);
+    final client = state.client;
+    final accent = state.accent.color;
+
+    return CupertinoPageScaffold(
+      child: StreamBuilder<Object?>(
+        stream: client.onSync.stream,
+        builder: (context, _) {
+          final rooms = client.rooms
+              .where((r) => r.membership != Membership.leave)
+              .where(
+                (r) =>
+                    _query.isEmpty ||
+                    r
+                        .getLocalizedDisplayname(PrismFormat.i18n)
+                        .toLowerCase()
+                        .contains(_query),
+              )
+              .toList();
+          final invites = rooms
+              .where((r) => r.membership == Membership.invite)
+              .toList();
+          final joined = rooms
+              .where((r) => r.membership != Membership.invite)
+              .toList();
+          final syncing = client.prevBatch == null;
+
+          return CustomScrollView(
+            slivers: [
+              CupertinoSliverNavigationBar(
+                largeTitle: const Text('Chats'),
+                leading: widget.onOpenSettings == null
+                    ? null
+                    : CupertinoButton(
+                        padding: EdgeInsets.zero,
+                        onPressed: widget.onOpenSettings,
+                        child: Icon(
+                          CupertinoIcons.gear,
+                          color: accent,
+                          semanticLabel: 'Settings',
+                        ),
+                      ),
+                trailing: CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: _newChat,
+                  child: Icon(
+                    CupertinoIcons.square_pencil,
+                    color: accent,
+                    semanticLabel: 'New chat',
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: CupertinoSearchTextField(
+                    controller: _search,
+                    onChanged: (v) =>
+                        setState(() => _query = v.trim().toLowerCase()),
+                  ),
+                ),
+              ),
+              if (syncing && client.rooms.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: _Connecting()),
+                )
+              else if (rooms.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _EmptyChats(
+                    searching: _query.isNotEmpty,
+                    onNewChat: _newChat,
+                  ),
+                )
+              else ...[
+                if (invites.isNotEmpty) ...[
+                  const _SectionHeader('Invites'),
+                  SliverList.builder(
+                    itemCount: invites.length,
+                    itemBuilder: (context, i) => _InviteRow(
+                      room: invites[i],
+                      onAccept: () async {
+                        await invites[i].join();
+                        widget.onOpenRoom(invites[i].id);
+                      },
+                    ),
+                  ),
+                  if (joined.isNotEmpty) const _SectionHeader('Chats'),
+                ],
+                SliverList.builder(
+                  itemCount: joined.length,
+                  itemBuilder: (context, i) {
+                    final room = joined[i];
+                    return _ChatRow(
+                      room: room,
+                      selected: room.id == widget.selectedRoomId,
+                      showDivider: i < joined.length - 1,
+                      onTap: () => widget.onOpenRoom(room.id),
+                      onLongPress: () => _actions(room),
+                    );
+                  },
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 32)),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+        child: Text(
+          title.toUpperCase(),
+          style: TextStyle(
+            fontSize: 13,
+            letterSpacing: 0.3,
+            color: CupertinoColors.secondaryLabel.resolveFrom(context),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatRow extends StatefulWidget {
+  const _ChatRow({
+    required this.room,
+    required this.selected,
+    required this.showDivider,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  final Room room;
+  final bool selected;
+  final bool showDivider;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  State<_ChatRow> createState() => _ChatRowState();
+}
+
+class _ChatRowState extends State<_ChatRow> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final room = widget.room;
+    final accent = PrismScope.of(context).accent;
+    final name = room.getLocalizedDisplayname(PrismFormat.i18n);
+    final unread = room.isUnread;
+    final count = room.notificationCount;
+    final last = room.lastEvent;
+    final time = last?.originServerTs ?? room.latestEventReceivedTime;
+
+    final background = widget.selected
+        ? accent.soft
+        : _pressed
+        ? CupertinoColors.systemFill.resolveFrom(context)
+        : const Color(0x00000000);
+
+    return Semantics(
+      button: true,
+      label: '$name${unread ? ', unread' : ''}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        onSecondaryTap: widget.onLongPress,
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: Row(
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    PrismAvatar(
+                      name: name,
+                      mxc: room.avatar,
+                      client: room.client,
+                      size: 52,
+                    ),
+                    if (room.encrypted)
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: CupertinoColors.systemBackground.resolveFrom(
+                              context,
+                            ),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            CupertinoIcons.lock_fill,
+                            size: 11,
+                            color: CupertinoColors.systemGrey.resolveFrom(
+                              context,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(0, 11, 12, 11),
+                    decoration: BoxDecoration(
+                      border: widget.showDivider && !widget.selected
+                          ? Border(
+                              bottom: BorderSide(
+                                color: CupertinoColors.separator.resolveFrom(
+                                  context,
+                                ),
+                                width: 0.5,
+                              ),
+                            )
+                          : null,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: unread
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: CupertinoColors.label.resolveFrom(
+                                    context,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              PrismFormat.listTime(time),
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: unread
+                                    ? accent.color
+                                    : CupertinoColors.secondaryLabel
+                                          .resolveFrom(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                PrismFormat.preview(room),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  height: 1.25,
+                                  color: CupertinoColors.secondaryLabel
+                                      .resolveFrom(context),
+                                ),
+                              ),
+                            ),
+                            if (unread) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                constraints: const BoxConstraints(minWidth: 20),
+                                height: 20,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: accent.color,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  count > 0
+                                      ? (count > 99 ? '99+' : '$count')
+                                      : '',
+                                  style: const TextStyle(
+                                    color: CupertinoColors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InviteRow extends StatefulWidget {
+  const _InviteRow({required this.room, required this.onAccept});
+
+  final Room room;
+  final Future<void> Function() onAccept;
+
+  @override
+  State<_InviteRow> createState() => _InviteRowState();
+}
+
+class _InviteRowState extends State<_InviteRow> {
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final room = widget.room;
+    final name = room.getLocalizedDisplayname(PrismFormat.i18n);
+    final accent = PrismScope.of(context).accent.color;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          PrismAvatar(
+            name: name,
+            mxc: room.avatar,
+            client: room.client,
+            size: 44,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: CupertinoColors.label.resolveFrom(context),
+              ),
+            ),
+          ),
+          if (_busy)
+            const CupertinoActivityIndicator()
+          else ...[
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              onPressed: () => room.leave(),
+              child: Text(
+                'Decline',
+                style: TextStyle(
+                  color: CupertinoColors.secondaryLabel.resolveFrom(context),
+                ),
+              ),
+            ),
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              color: accent,
+              borderRadius: BorderRadius.circular(16),
+              minimumSize: const Size(0, 32),
+              onPressed: () async {
+                setState(() => _busy = true);
+                try {
+                  await widget.onAccept();
+                } finally {
+                  if (mounted) setState(() => _busy = false);
+                }
+              },
+              child: const Text(
+                'Join',
+                style: TextStyle(
+                  color: CupertinoColors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Connecting extends StatelessWidget {
+  const _Connecting();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const CupertinoActivityIndicator(radius: 14),
+        const SizedBox(height: 12),
+        Text(
+          'Fetching your chats…',
+          style: TextStyle(
+            color: CupertinoColors.secondaryLabel.resolveFrom(context),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EmptyChats extends StatelessWidget {
+  const _EmptyChats({required this.searching, required this.onNewChat});
+
+  final bool searching;
+  final VoidCallback onNewChat;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = PrismScope.of(context).accent;
+    return Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          PrismMascot(
+            color: accent.color,
+            size: 96,
+            mood: searching ? MascotMood.curious : MascotMood.happy,
+          ),
+          const SizedBox(height: 20),
+          Text(
+            searching ? 'No matches' : 'No chats yet',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: CupertinoColors.label.resolveFrom(context),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            searching
+                ? 'Try a different name.'
+                : 'Say hi to someone or join a room to get going.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 16,
+              color: CupertinoColors.secondaryLabel.resolveFrom(context),
+            ),
+          ),
+          if (!searching) ...[
+            const SizedBox(height: 24),
+            SizedBox(
+              width: 240,
+              child: ChunkyButton(label: 'Start a chat', onPressed: onNewChat),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

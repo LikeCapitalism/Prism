@@ -1,0 +1,440 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:matrix/encryption.dart';
+import 'package:matrix/matrix.dart';
+
+import '../services/matrix_bootstrap.dart';
+import '../state/app_state.dart';
+import '../theme/palette.dart';
+import '../widgets/avatar.dart';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key, this.embedded = false});
+
+  final bool embedded;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late Future<Profile> _profile;
+  late Future<bool> _needsUnlock;
+
+  @override
+  void initState() {
+    super.initState();
+    final client = PrismScope.read(context).client;
+    _profile = client.fetchOwnProfile();
+    _needsUnlock = _checkUnlock(client);
+  }
+
+  Future<bool> _checkUnlock(Client client) async {
+    if (!client.encryptionEnabled) return false;
+    try {
+      final state = await client.getCryptoIdentityState();
+      return state.initialized && !state.connected;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _editName(Profile profile) async {
+    final client = PrismScope.read(context).client;
+    final controller = TextEditingController(text: profile.displayName ?? '');
+    final name = await showCupertinoDialog<String>(
+      context: context,
+      builder: (dialog) => CupertinoAlertDialog(
+        title: const Text('Display Name'),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: CupertinoTextField(
+            controller: controller,
+            autofocus: true,
+            placeholder: 'Your name',
+            onSubmitted: (v) => Navigator.pop(dialog, v),
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel'),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(dialog, controller.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.trim().isEmpty) return;
+    await client.setProfileField(client.userID!, 'displayname', {
+      'displayname': name.trim(),
+    });
+    setState(
+      () => _profile = client.getProfileFromUserId(
+        client.userID!,
+        maxCacheAge: Duration.zero,
+      ),
+    );
+  }
+
+  Future<void> _unlock() async {
+    final client = PrismScope.read(context).client;
+    final controller = TextEditingController();
+    final key = await showCupertinoDialog<String>(
+      context: context,
+      builder: (dialog) => CupertinoAlertDialog(
+        title: const Text('Unlock Message History'),
+        content: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Enter the recovery key or passphrase you saved when you set up encryption.',
+              ),
+            ),
+            CupertinoTextField(
+              controller: controller,
+              autofocus: true,
+              obscureText: true,
+              placeholder: 'Recovery key',
+            ),
+          ],
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel'),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(dialog, controller.text),
+            child: const Text('Unlock'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (key == null || key.trim().isEmpty || !mounted) return;
+    try {
+      await client.restoreCryptoIdentity(key.trim());
+      if (!mounted) return;
+      setState(() => _needsUnlock = Future.value(false));
+      _notice('Unlocked', 'Your encrypted messages will now load.');
+    } catch (e) {
+      if (mounted) {
+        _notice('Couldn’t unlock', 'Check the key and try again.');
+      }
+    }
+  }
+
+  void _notice(String title, String body) {
+    showCupertinoDialog<void>(
+      context: context,
+      builder: (dialog) => CupertinoAlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _signOut() async {
+    final client = PrismScope.read(context).client;
+    final confirmed = await showCupertinoModalPopup<bool>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        title: const Text('Sign out of Prism?'),
+        message: const Text(
+          'Encrypted messages on this device can’t be read again unless you have a recovery key.',
+        ),
+        actions: [
+          CupertinoActionSheetAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(sheet, true),
+            child: const Text('Sign Out'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(sheet, false),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await client.logout();
+    } catch (e) {
+      Logs().w('Logout failed', e);
+      await client.clear();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = PrismScope.of(context);
+    final client = state.client;
+    final accent = state.accent;
+    final secondary = CupertinoColors.secondaryLabel.resolveFrom(context);
+
+    return CupertinoPageScaffold(
+      backgroundColor: CupertinoColors.systemGroupedBackground,
+      child: CustomScrollView(
+        slivers: [
+          CupertinoSliverNavigationBar(
+            largeTitle: const Text('Settings'),
+            automaticallyImplyLeading: !widget.embedded,
+          ),
+          SliverToBoxAdapter(
+            child: FutureBuilder<Profile>(
+              future: _profile,
+              builder: (context, snapshot) {
+                final profile = snapshot.data;
+                final name =
+                    profile?.displayName ?? client.userID?.localpart ?? '';
+                return CupertinoListSection.insetGrouped(
+                  children: [
+                    CupertinoListTile(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+                      leadingSize: 60,
+                      leading: PrismAvatar(
+                        name: name,
+                        mxc: profile?.avatarUrl,
+                        client: client,
+                        size: 60,
+                      ),
+                      title: Text(
+                        name,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(client.userID ?? ''),
+                      trailing: const CupertinoListTileChevron(),
+                      onTap: profile == null ? null : () => _editName(profile),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: CupertinoListSection.insetGrouped(
+              header: const Text('APPEARANCE'),
+              children: [
+                CupertinoListTile(
+                  leading: _TileIcon(
+                    icon: CupertinoIcons.paintbrush_fill,
+                    color: accent.color,
+                  ),
+                  title: const Text('Color'),
+                  additionalInfo: Text(accent.name),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (final option in PrismAccent.all)
+                        Semantics(
+                          button: true,
+                          selected: option == accent,
+                          label: option.name,
+                          child: GestureDetector(
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              state.setAccent(option);
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: option.color,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: option == accent
+                                      ? CupertinoColors.label.resolveFrom(
+                                          context,
+                                        )
+                                      : const Color(0x00000000),
+                                  width: 2.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: CupertinoSlidingSegmentedControl<ThemeChoice>(
+                      groupValue: state.theme,
+                      onValueChanged: (v) {
+                        if (v != null) state.setTheme(v);
+                      },
+                      children: const {
+                        ThemeChoice.system: Text('Automatic'),
+                        ThemeChoice.light: Text('Light'),
+                        ThemeChoice.dark: Text('Dark'),
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: FutureBuilder<bool>(
+              future: _needsUnlock,
+              builder: (context, snapshot) {
+                final needsUnlock = snapshot.data ?? false;
+                return CupertinoListSection.insetGrouped(
+                  header: const Text('PRIVACY'),
+                  footer: needsUnlock
+                      ? Text(
+                          'Older encrypted messages are locked on this device.',
+                          style: TextStyle(color: secondary, fontSize: 13),
+                        )
+                      : null,
+                  children: [
+                    CupertinoListTile(
+                      leading: const _TileIcon(
+                        icon: CupertinoIcons.lock_shield_fill,
+                        color: PrismColors.success,
+                      ),
+                      title: const Text('End-to-End Encryption'),
+                      additionalInfo: Text(
+                        client.encryptionEnabled &&
+                                MatrixBootstrap.encryptionAvailable
+                            ? 'On'
+                            : 'Unavailable',
+                      ),
+                    ),
+                    if (needsUnlock)
+                      CupertinoListTile(
+                        leading: const _TileIcon(
+                          icon: CupertinoIcons.lock_open_fill,
+                          color: Color(0xFFFF9500),
+                        ),
+                        title: const Text('Unlock Message History'),
+                        trailing: const CupertinoListTileChevron(),
+                        onTap: _unlock,
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: CupertinoListSection.insetGrouped(
+              header: const Text('ACCOUNT'),
+              children: [
+                CupertinoListTile(
+                  leading: const _TileIcon(
+                    icon: CupertinoIcons.at,
+                    color: Color(0xFF007AFF),
+                  ),
+                  title: const Text('Matrix ID'),
+                  additionalInfo: Text(client.userID ?? ''),
+                  onTap: () => Clipboard.setData(
+                    ClipboardData(text: client.userID ?? ''),
+                  ),
+                ),
+                CupertinoListTile(
+                  leading: const _TileIcon(
+                    icon: CupertinoIcons.cloud_fill,
+                    color: Color(0xFF30B0C7),
+                  ),
+                  title: const Text('Server'),
+                  additionalInfo: Text(client.homeserver?.host ?? ''),
+                ),
+                CupertinoListTile(
+                  leading: const _TileIcon(
+                    icon: CupertinoIcons.device_laptop,
+                    color: Color(0xFF8E8E93),
+                  ),
+                  title: const Text('This Device'),
+                  additionalInfo: Text(client.deviceID ?? ''),
+                ),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: CupertinoListSection.insetGrouped(
+              children: [
+                CupertinoListTile(
+                  leading: _TileIcon(
+                    icon: CupertinoIcons.sparkles,
+                    color: accent.color,
+                  ),
+                  title: const Text('Take the Tour Again'),
+                  trailing: const CupertinoListTileChevron(),
+                  onTap: state.replayOnboarding,
+                ),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: CupertinoListSection.insetGrouped(
+              children: [
+                CupertinoListTile(
+                  title: const Center(
+                    child: Text(
+                      'Sign Out',
+                      style: TextStyle(color: CupertinoColors.systemRed),
+                    ),
+                  ),
+                  onTap: _signOut,
+                ),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+              child: Text(
+                'Prism 1.0.0\nMade by LikeCapitalism',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: secondary, height: 1.4),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TileIcon extends StatelessWidget {
+  const _TileIcon({required this.icon, required this.color});
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 29,
+      height: 29,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Icon(icon, color: CupertinoColors.white, size: 18),
+    );
+  }
+}

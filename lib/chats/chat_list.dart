@@ -390,8 +390,8 @@ class _ChatRowState extends State<_ChatRow> {
                                   count > 0
                                       ? (count > 99 ? '99+' : '$count')
                                       : '',
-                                  style: const TextStyle(
-                                    color: CupertinoColors.white,
+                                  style: TextStyle(
+                                    color: accent.on,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -430,7 +430,8 @@ class _InviteRowState extends State<_InviteRow> {
   Widget build(BuildContext context) {
     final room = widget.room;
     final name = room.getLocalizedDisplayname(PrismFormat.i18n);
-    final accent = PrismScope.of(context).accent.color;
+    final prism = PrismScope.of(context).accent;
+    final accent = prism.color;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
@@ -480,12 +481,9 @@ class _InviteRowState extends State<_InviteRow> {
                   if (mounted) setState(() => _busy = false);
                 }
               },
-              child: const Text(
+              child: Text(
                 'Join',
-                style: TextStyle(
-                  color: CupertinoColors.white,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(color: prism.on, fontWeight: FontWeight.w600),
               ),
             ),
           ],

@@ -21,6 +21,7 @@ class PrismApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: CupertinoThemeData(
             primaryColor: state.accent.color,
+            primaryContrastingColor: state.accent.on,
             brightness: state.brightness,
           ),
           home: const _Root(),

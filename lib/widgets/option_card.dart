@@ -16,6 +16,9 @@ class OptionCard extends StatefulWidget {
     this.selected = false,
     this.tone,
     this.onTap,
+    this.mono = false,
+    this.dimmed = false,
+    this.centered = false,
   });
 
   final String title;
@@ -25,6 +28,9 @@ class OptionCard extends StatefulWidget {
   final bool selected;
   final OptionTone? tone;
   final VoidCallback? onTap;
+  final bool mono;
+  final bool dimmed;
+  final bool centered;
 
   @override
   State<OptionCard> createState() => _OptionCardState();
@@ -56,15 +62,21 @@ class _OptionCardState extends State<OptionCard> {
       ),
       OptionTone.correct => (
         PrismColors.success,
-        PrismColors.successSoft.resolveFrom(context),
-        PrismColors.success,
-        PrismColors.success,
+        Color.alphaBlend(
+          PrismColors.success.withValues(alpha: 0.08),
+          PrismColors.card.resolveFrom(context),
+        ),
+        PrismColors.success.withValues(alpha: 0.55),
+        CupertinoColors.label.resolveFrom(context),
       ),
       OptionTone.wrong => (
         PrismColors.danger,
-        PrismColors.dangerSoft.resolveFrom(context),
-        PrismColors.danger,
-        PrismColors.danger,
+        Color.alphaBlend(
+          PrismColors.danger.withValues(alpha: 0.08),
+          PrismColors.card.resolveFrom(context),
+        ),
+        PrismColors.danger.withValues(alpha: 0.55),
+        CupertinoColors.label.resolveFrom(context),
       ),
     };
 
@@ -89,63 +101,80 @@ class _OptionCardState extends State<OptionCard> {
                 HapticFeedback.selectionClick();
                 widget.onTap!();
               },
-        child: Padding(
-          padding: EdgeInsets.only(top: offset, bottom: _lip - offset),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOut,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: border, width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: lip,
-                  offset: Offset(0, _lip - offset),
-                  blurRadius: 0,
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                if (widget.leading != null) ...[
-                  widget.leading!,
-                  const SizedBox(width: 14),
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 220),
+          opacity: widget.dimmed ? 0.35 : 1,
+          child: Padding(
+            padding: EdgeInsets.only(top: offset, bottom: _lip - offset),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOut,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                color: fill,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: border, width: 2),
+                boxShadow: [
+                  BoxShadow(
+                    color: lip,
+                    offset: Offset(0, _lip - offset),
+                    blurRadius: 0,
+                  ),
                 ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.title,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                          color: title,
-                        ),
-                      ),
-                      if (widget.subtitle != null) ...[
-                        const SizedBox(height: 2),
+              ),
+              child: Row(
+                children: [
+                  if (widget.leading != null) ...[
+                    widget.leading!,
+                    const SizedBox(width: 14),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: widget.centered
+                          ? CrossAxisAlignment.center
+                          : CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                         Text(
-                          widget.subtitle!,
+                          widget.title,
                           style: TextStyle(
-                            fontSize: 14,
-                            color: CupertinoColors.secondaryLabel.resolveFrom(
-                              context,
-                            ),
+                            fontSize: widget.mono ? 18 : 17,
+                            fontWeight: FontWeight.w600,
+                            color: title,
+                            fontFamily: widget.mono ? 'Menlo' : null,
+                            fontFamilyFallback: widget.mono
+                                ? const [
+                                    'SF Mono',
+                                    'Consolas',
+                                    'DejaVu Sans Mono',
+                                    'Roboto Mono',
+                                    'monospace',
+                                  ]
+                                : null,
+                            letterSpacing: widget.mono ? -0.2 : null,
                           ),
                         ),
+                        if (widget.subtitle != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            widget.subtitle!,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: CupertinoColors.secondaryLabel.resolveFrom(
+                                context,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                if (widget.trailing != null) ...[
-                  const SizedBox(width: 12),
-                  widget.trailing!,
+                  if (widget.trailing != null) ...[
+                    const SizedBox(width: 12),
+                    widget.trailing!,
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

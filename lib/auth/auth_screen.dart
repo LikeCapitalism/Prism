@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:matrix/matrix.dart';
 
 import '../services/matrix_bootstrap.dart';
+import '../services/oauth_sign_in.dart';
 import '../state/app_state.dart';
 import '../widgets/chunky_button.dart';
 import '../widgets/prism_mascot.dart';
+
+enum _Probe { checking, oauth, password, unreachable }
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -20,7 +25,11 @@ class _AuthScreenState extends State<AuthScreen> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   bool _busy = false;
+  bool _usePassword = false;
   String? _error;
+  _Probe _probe = _Probe.checking;
+  String _probed = '';
+  Timer? _debounce;
 
   @override
   void initState() {
@@ -28,10 +37,12 @@ class _AuthScreenState extends State<AuthScreen> {
     final state = PrismScope.read(context);
     _signUp = state.wantsSignUp;
     _server = TextEditingController(text: state.homeserver);
+    _checkServer();
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _server.dispose();
     _username.dispose();
     _password.dispose();
@@ -52,25 +63,88 @@ class _AuthScreenState extends State<AuthScreen> {
     return raw.replaceFirst('@', '');
   }
 
-  bool get _valid {
-    if (_serverName.isEmpty || _localpart.isEmpty || _password.text.isEmpty) {
+  bool get _oauth => _probe == _Probe.oauth;
+
+  bool get _showPasswordForm =>
+      _probe == _Probe.password || (_oauth && _usePassword && !_signUp);
+
+  bool get _formValid {
+    if (_probe == _Probe.checking || _probe == _Probe.unreachable) {
       return false;
     }
+    if (_localpart.isEmpty || _password.text.isEmpty) return false;
     if (_signUp && _password.text != _confirm.text) return false;
     return true;
+  }
+
+  void _onServerChanged(String _) {
+    _debounce?.cancel();
+    setState(() {
+      _probe = _Probe.checking;
+      _error = null;
+    });
+    _debounce = Timer(const Duration(milliseconds: 650), _checkServer);
+  }
+
+  Future<void> _checkServer() async {
+    final name = _serverName;
+    _probed = name;
+    if (name.isEmpty) {
+      setState(() => _probe = _Probe.unreachable);
+      return;
+    }
+    final client = PrismScope.read(context).client;
+    _Probe result;
+    try {
+      final (_, _, _, metadata) = await client.checkHomeserver(
+        Uri.https(name),
+        fetchAuthMetadata: true,
+      );
+      result = metadata != null ? _Probe.oauth : _Probe.password;
+    } catch (e) {
+      Logs().w('Homeserver check failed for $name', e);
+      result = _Probe.unreachable;
+    }
+    if (!mounted || _probed != name) return;
+    setState(() => _probe = result);
   }
 
   void _onUsernameChanged(String value) {
     final raw = value.trim();
     final colon = raw.indexOf(':');
     if (raw.startsWith('@') && colon > 0 && colon < raw.length - 1) {
-      _server.text = raw.substring(colon + 1);
+      final server = raw.substring(colon + 1);
+      if (server != _server.text) {
+        _server.text = server;
+        _onServerChanged(server);
+      }
     }
     setState(() {});
   }
 
-  Future<void> _submit() async {
-    if (!_valid || _busy) return;
+  Future<void> _continueInBrowser() async {
+    if (_busy || !_oauth) return;
+    final state = PrismScope.read(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await state.setHomeserver(_serverName);
+      await OAuthSignIn.run(state, signUp: _signUp);
+    } on OAuthCancelled {
+      if (mounted) setState(() => _busy = false);
+    } on OidcException catch (e) {
+      _fail(e.errorDescription ?? 'Sign in was not completed (${e.error}).');
+    } on MatrixException catch (e) {
+      _fail(_describe(e));
+    } catch (e) {
+      _fail('Something went wrong. $e');
+    }
+  }
+
+  Future<void> _submitPassword() async {
+    if (!_formValid || _busy) return;
     final state = PrismScope.read(context);
     final client = state.client;
     setState(() {
@@ -78,13 +152,6 @@ class _AuthScreenState extends State<AuthScreen> {
       _error = null;
     });
     try {
-      try {
-        await client.checkHomeserver(Uri.https(_serverName));
-      } catch (_) {
-        throw _AuthProblem(
-          "Couldn't reach $_serverName. Check the address and your connection.",
-        );
-      }
       await state.setHomeserver(_serverName);
       if (_signUp) {
         await _register(client);
@@ -101,7 +168,7 @@ class _AuthScreenState extends State<AuthScreen> {
     } on MatrixException catch (e) {
       _fail(_describe(e));
     } catch (e) {
-      _fail('Something went wrong. ${e.toString()}');
+      _fail('Something went wrong. $e');
     }
   }
 
@@ -117,24 +184,19 @@ class _AuthScreenState extends State<AuthScreen> {
         );
         return;
       } on MatrixException catch (e) {
+        if (e.error == MatrixError.M_FORBIDDEN) {
+          throw _AuthProblem('$_serverName isn’t accepting new accounts.');
+        }
         final flows = e.authenticationFlows;
         if (flows == null || e.session == null) rethrow;
         final completed = (e.raw['completed'] as List?)?.cast<String>() ?? [];
-        const supported = {
-          AuthenticationTypes.dummy,
-          AuthenticationTypes.token,
-          'm.login.terms',
-        };
+        const easy = {AuthenticationTypes.dummy, 'm.login.terms'};
         final flow = flows.firstWhere(
-          (f) => f.stages.every(
-            (s) => s == AuthenticationTypes.dummy || s == 'm.login.terms',
-          ),
+          (f) => f.stages.every(easy.contains),
           orElse: () => const AuthenticationFlow([]),
         );
         final next = flow.stages.where((s) => !completed.contains(s));
-        if (flow.stages.isEmpty ||
-            next.isEmpty ||
-            !supported.contains(next.first)) {
+        if (flow.stages.isEmpty || next.isEmpty) {
           throw _AuthProblem(
             '$_serverName needs extra checks to sign up, like a captcha or email. '
             'Create your account on its website, then sign in here.',
@@ -175,6 +237,7 @@ class _AuthScreenState extends State<AuthScreen> {
     final state = PrismScope.of(context);
     final accent = state.accent;
     final secondary = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final server = _serverName.isEmpty ? 'your server' : _serverName;
 
     return CupertinoPageScaffold(
       backgroundColor: CupertinoColors.systemGroupedBackground,
@@ -238,12 +301,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ),
                     CupertinoListSection.insetGrouped(
-                      footer: Text(
-                        _signUp
-                            ? 'Your ID will be @${_localpart.isEmpty ? 'name' : _localpart}:${_serverName.isEmpty ? 'server' : _serverName}'
-                            : 'You can also type your full ID, like @alex:matrix.org',
-                        style: TextStyle(fontSize: 13, color: secondary),
-                      ),
+                      footer: _footer(secondary),
                       children: [
                         CupertinoTextFormFieldRow(
                           controller: _server,
@@ -252,49 +310,51 @@ class _AuthScreenState extends State<AuthScreen> {
                           keyboardType: TextInputType.url,
                           autocorrect: false,
                           enabled: !_busy,
-                          onChanged: (_) => setState(() {}),
+                          onChanged: _onServerChanged,
                         ),
-                        CupertinoTextFormFieldRow(
-                          controller: _username,
-                          prefix: const _Label('Username'),
-                          placeholder: 'alex',
-                          autocorrect: false,
-                          enabled: !_busy,
-                          autofillHints: [
-                            _signUp
-                                ? AutofillHints.newUsername
-                                : AutofillHints.username,
-                          ],
-                          onChanged: _onUsernameChanged,
-                        ),
-                        CupertinoTextFormFieldRow(
-                          controller: _password,
-                          prefix: const _Label('Password'),
-                          placeholder: 'Required',
-                          obscureText: true,
-                          enabled: !_busy,
-                          autofillHints: [
-                            _signUp
-                                ? AutofillHints.newPassword
-                                : AutofillHints.password,
-                          ],
-                          textInputAction: _signUp
-                              ? TextInputAction.next
-                              : TextInputAction.go,
-                          onChanged: (_) => setState(() {}),
-                          onFieldSubmitted: (_) => _submit(),
-                        ),
-                        if (_signUp)
+                        if (_showPasswordForm) ...[
                           CupertinoTextFormFieldRow(
-                            controller: _confirm,
-                            prefix: const _Label('Confirm'),
-                            placeholder: 'Repeat password',
+                            controller: _username,
+                            prefix: const _Label('Username'),
+                            placeholder: 'alex',
+                            autocorrect: false,
+                            enabled: !_busy,
+                            autofillHints: [
+                              _signUp
+                                  ? AutofillHints.newUsername
+                                  : AutofillHints.username,
+                            ],
+                            onChanged: _onUsernameChanged,
+                          ),
+                          CupertinoTextFormFieldRow(
+                            controller: _password,
+                            prefix: const _Label('Password'),
+                            placeholder: 'Required',
                             obscureText: true,
                             enabled: !_busy,
-                            textInputAction: TextInputAction.go,
+                            autofillHints: [
+                              _signUp
+                                  ? AutofillHints.newPassword
+                                  : AutofillHints.password,
+                            ],
+                            textInputAction: _signUp
+                                ? TextInputAction.next
+                                : TextInputAction.go,
                             onChanged: (_) => setState(() {}),
-                            onFieldSubmitted: (_) => _submit(),
+                            onFieldSubmitted: (_) => _submitPassword(),
                           ),
+                          if (_signUp)
+                            CupertinoTextFormFieldRow(
+                              controller: _confirm,
+                              prefix: const _Label('Confirm'),
+                              placeholder: 'Repeat password',
+                              obscureText: true,
+                              enabled: !_busy,
+                              textInputAction: TextInputAction.go,
+                              onChanged: (_) => setState(() {}),
+                              onFieldSubmitted: (_) => _submitPassword(),
+                            ),
+                        ],
                       ],
                     ),
                     AnimatedSize(
@@ -327,18 +387,14 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: ChunkyButton(
-                        label: _signUp ? 'Create account' : 'Sign in',
-                        loading: _busy,
-                        onPressed: _valid ? _submit : null,
-                      ),
+                      child: _actions(server),
                     ),
                     const SizedBox(height: 12),
                     CupertinoButton(
                       onPressed: _busy ? null : state.replayOnboarding,
                       child: Text(
                         'Take the tour again',
-                        style: TextStyle(color: accent.color, fontSize: 15),
+                        style: TextStyle(color: secondary, fontSize: 15),
                       ),
                     ),
                   ],
@@ -348,6 +404,92 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _footer(Color secondary) {
+    final style = TextStyle(fontSize: 13, color: secondary, height: 1.35);
+    switch (_probe) {
+      case _Probe.checking:
+        return Row(
+          children: [
+            const CupertinoActivityIndicator(radius: 7),
+            const SizedBox(width: 8),
+            Text('Checking $_serverName…', style: style),
+          ],
+        );
+      case _Probe.unreachable:
+        return Text(
+          _serverName.isEmpty
+              ? 'Enter the server your account lives on.'
+              : 'Couldn’t reach $_serverName. Check the address.',
+          style: style.copyWith(color: CupertinoColors.systemRed),
+        );
+      case _Probe.oauth when !_showPasswordForm:
+        return Text(
+          _signUp
+              ? 'You’ll pick your username and password on $_serverName’s secure page, then come right back.'
+              : 'You’ll sign in on $_serverName’s secure page, then come right back.',
+          style: style,
+        );
+      case _:
+        return Text(
+          _signUp
+              ? 'Your ID will be @${_localpart.isEmpty ? 'name' : _localpart}:$_serverName'
+              : 'You can also type your full ID, like @alex:matrix.org',
+          style: style,
+        );
+    }
+  }
+
+  Widget _actions(String server) {
+    final ready = _probe != _Probe.checking && _probe != _Probe.unreachable;
+    if (!_showPasswordForm) {
+      return Column(
+        children: [
+          ChunkyButton(
+            label: 'Continue to $server',
+            icon: CupertinoIcons.lock_fill,
+            loading: _busy,
+            onPressed: ready ? _continueInBrowser : null,
+          ),
+          if (!_signUp) ...[
+            const SizedBox(height: 12),
+            ChunkyButton(
+              label: 'Use password instead',
+              style: ChunkyStyle.outline,
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _usePassword = true;
+                      _error = null;
+                    }),
+            ),
+          ],
+        ],
+      );
+    }
+    return Column(
+      children: [
+        ChunkyButton(
+          label: _signUp ? 'Create account' : 'Sign in',
+          loading: _busy,
+          onPressed: _formValid ? _submitPassword : null,
+        ),
+        if (_oauth) ...[
+          const SizedBox(height: 12),
+          ChunkyButton(
+            label: 'Sign in with browser',
+            style: ChunkyStyle.outline,
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                    _usePassword = false;
+                    _error = null;
+                  }),
+          ),
+        ],
+      ],
     );
   }
 }

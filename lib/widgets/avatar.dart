@@ -48,7 +48,7 @@ class _PrismAvatarState extends State<PrismAvatar> {
       0,
       (a, b) => (a * 31 + b) & 0x7fffffff,
     );
-    return PrismAccent.all[hash % PrismAccent.all.length].color;
+    return PrismAccent.tints[hash % PrismAccent.tints.length];
   }
 
   String get _initials {

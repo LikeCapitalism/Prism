@@ -9,9 +9,8 @@ import '../widgets/prism_mascot.dart';
 import '../widgets/progress_track.dart';
 import '../widgets/speech_bubble.dart';
 import 'confetti.dart';
-import 'feedback_banner.dart';
 
-enum _Step { welcome, intro, intents, experience, quiz, server, accent, finale }
+enum _Step { welcome, intro, intents, experience, server, accent, finale }
 
 class OnboardingFlow extends StatefulWidget {
   const OnboardingFlow({super.key});
@@ -21,19 +20,10 @@ class OnboardingFlow extends StatefulWidget {
 }
 
 class _OnboardingFlowState extends State<OnboardingFlow> {
-  static const _quizOptions = [
-    'alex@matrix.org',
-    '@alex:matrix.org',
-    'matrix.org/alex',
-  ];
-  static const _quizAnswer = 1;
-
   _Step _step = _Step.welcome;
   bool _forward = true;
   final Set<String> _intents = {};
   String? _experience;
-  int? _quizPick;
-  bool _quizChecked = false;
   bool _customServer = false;
   final _serverController = TextEditingController();
 
@@ -70,10 +60,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   void _back() {
     if (_index == 0) return;
-    if (_step == _Step.quiz) {
-      _quizChecked = false;
-      _quizPick = null;
-    }
     _go(_Step.values[_index - 1]);
   }
 
@@ -190,7 +176,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   Widget _lesson(PrismAccent accent) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final showBanner = _step == _Step.quiz && _quizChecked;
     return Column(
       children: [
         SafeArea(
@@ -232,46 +217,22 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             ),
           ),
         ),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 260),
-          transitionBuilder: (child, animation) => SizeTransition(
-            sizeFactor: CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
+        Container(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(
+                color: PrismColors.cardBorder.resolveFrom(context),
+                width: 2,
+              ),
             ),
-            alignment: Alignment.topCenter,
-            child: child,
           ),
-          child: showBanner
-              ? FeedbackBanner(
-                  key: const ValueKey('banner'),
-                  correct: _quizPick == _quizAnswer,
-                  detail: _quizPick == _quizAnswer
-                      ? 'That’s a Matrix ID. You’ll get one just like it.'
-                      : 'The answer is ${_quizOptions[_quizAnswer]}',
-                  onContinue: _next,
-                )
-              : Container(
-                  key: const ValueKey('action'),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(
-                        color: PrismColors.cardBorder.resolveFrom(context),
-                        width: 2,
-                      ),
-                    ),
-                  ),
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    16,
-                    20,
-                    16 +
-                        (bottomInset > 0
-                            ? 0
-                            : MediaQuery.paddingOf(context).bottom),
-                  ),
-                  child: _centered(_primaryAction()),
-                ),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            16 + (bottomInset > 0 ? 0 : MediaQuery.paddingOf(context).bottom),
+          ),
+          child: _centered(_primaryAction()),
         ),
       ],
     );
@@ -285,18 +246,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       ),
       _Step.intents => ('What brings you to Prism?', MascotMood.curious),
       _Step.experience => ('How well do you know Matrix?', MascotMood.curious),
-      _Step.quiz when _quizChecked && _quizPick == _quizAnswer => (
-        'You got it! You are a natural.',
-        MascotMood.excited,
-      ),
-      _Step.quiz when _quizChecked => (
-        "Close! Don't worry, everyone mixes these up.",
-        MascotMood.sad,
-      ),
-      _Step.quiz => (
-        'Quick one: which of these is a Matrix ID?',
-        MascotMood.curious,
-      ),
       _Step.server => ('Where should your account live?', MascotMood.happy),
       _Step.accent => ("Pick a color. I'll wear it too!", MascotMood.excited),
       _ => ('', MascotMood.happy),
@@ -328,7 +277,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _Step.intro => [_introFacts()],
       _Step.intents => _intentOptions(),
       _Step.experience => _experienceOptions(accent),
-      _Step.quiz => _quiz(),
       _Step.server => _serverOptions(accent),
       _Step.accent => [_accentGrid(accent)],
       _ => const [],
@@ -471,45 +419,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           ),
         ),
     ];
-  }
-
-  List<Widget> _quiz() {
-    return [
-      for (var i = 0; i < _quizOptions.length; i++)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: OptionCard(
-            title: _quizOptions[i],
-            mono: true,
-            centered: true,
-            tone: _quizTone(i),
-            dimmed: _quizChecked && i != _quizAnswer && i != _quizPick,
-            trailing: _quizChecked && (i == _quizAnswer || i == _quizPick)
-                ? _ResultMark(correct: i == _quizAnswer)
-                : null,
-            onTap: _quizChecked ? null : () => setState(() => _quizPick = i),
-          ),
-        ),
-      AnimatedSize(
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeOutCubic,
-        child: _quizChecked
-            ? const Padding(
-                padding: EdgeInsets.only(top: 12),
-                child: _IdAnatomy(),
-              )
-            : const SizedBox(width: double.infinity),
-      ),
-    ];
-  }
-
-  OptionTone _quizTone(int i) {
-    if (!_quizChecked) {
-      return _quizPick == i ? OptionTone.selected : OptionTone.neutral;
-    }
-    if (i == _quizAnswer) return OptionTone.correct;
-    if (i == _quizPick) return OptionTone.wrong;
-    return OptionTone.neutral;
   }
 
   List<Widget> _serverOptions(PrismAccent accent) {
@@ -655,20 +564,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         label: 'Continue',
         onPressed: _experience == null ? null : _next,
       ),
-      _Step.quiz => ChunkyButton(
-        label: 'Check',
-        onPressed: _quizPick == null
-            ? null
-            : () {
-                final correct = _quizPick == _quizAnswer;
-                if (correct) {
-                  HapticFeedback.mediumImpact();
-                } else {
-                  HapticFeedback.heavyImpact();
-                }
-                setState(() => _quizChecked = true);
-              },
-      ),
       _Step.server => ChunkyButton(
         label: 'Continue',
         onPressed: _customServer && _server.isEmpty ? null : _next,
@@ -679,7 +574,12 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   Widget _finale(PrismAccent accent) {
-    final correct = _quizPick == _quizAnswer;
+    final level = switch (_experience) {
+      'heard' => 'Basics',
+      'user' => 'Regular',
+      'admin' => 'Expert',
+      _ => 'Starter',
+    };
     return Stack(
       children: [
         SafeArea(
@@ -731,9 +631,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _StatTile(
-                          label: 'Quiz',
-                          value: correct ? '1 / 1' : '0 / 1',
-                          icon: CupertinoIcons.star_fill,
+                          label: 'Level',
+                          value: level,
+                          icon: CupertinoIcons.chart_bar_fill,
                           color: const Color(0xFFFF9500),
                           delay: 120,
                         ),
@@ -800,111 +700,6 @@ class _SignalBars extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _ResultMark extends StatelessWidget {
-  const _ResultMark({required this.correct});
-
-  final bool correct;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = correct ? PrismColors.success : PrismColors.danger;
-    return Container(
-      width: 26,
-      height: 26,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      child: Icon(
-        correct ? CupertinoIcons.checkmark_alt : CupertinoIcons.xmark,
-        size: 15,
-        color: const Color(0xFFFFFFFF),
-      ),
-    );
-  }
-}
-
-class _IdAnatomy extends StatelessWidget {
-  const _IdAnatomy();
-
-  @override
-  Widget build(BuildContext context) {
-    final secondary = CupertinoColors.secondaryLabel.resolveFrom(context);
-    final label = CupertinoColors.label.resolveFrom(context);
-    final faint = CupertinoColors.tertiaryLabel.resolveFrom(context);
-    const mono = ['SF Mono', 'Consolas', 'DejaVu Sans Mono', 'monospace'];
-
-    Widget part(String text, String caption, {bool muted = false}) =>
-        IntrinsicWidth(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                text,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'Menlo',
-                  fontFamilyFallback: mono,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                  color: muted ? faint : label,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                height: 2,
-                margin: const EdgeInsets.symmetric(horizontal: 2),
-                decoration: BoxDecoration(
-                  color: caption.isEmpty
-                      ? const Color(0x00000000)
-                      : PrismColors.cardBorder.resolveFrom(context),
-                  borderRadius: BorderRadius.circular(1),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                caption,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.6,
-                  color: secondary,
-                ),
-              ),
-            ],
-          ),
-        );
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, 12 * (1 - t)),
-          child: child,
-        ),
-      ),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-        decoration: BoxDecoration(
-          color: CupertinoColors.secondarySystemBackground.resolveFrom(context),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            part('@alex', 'NAME'),
-            part(':', '', muted: true),
-            part('matrix.org', 'SERVER'),
-          ],
-        ),
       ),
     );
   }

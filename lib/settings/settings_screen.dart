@@ -245,7 +245,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      for (final option in PrismAccent.all)
+                      for (final option in state.accents)
                         Semantics(
                           button: true,
                           selected: option == accent,
@@ -257,10 +257,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             },
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 160),
-                              width: 30,
-                              height: 30,
+                              width: 34,
+                              height: 34,
+                              padding: const EdgeInsets.all(3),
                               decoration: BoxDecoration(
-                                color: option.color,
                                 shape: BoxShape.circle,
                                 border: Border.all(
                                   color: option == accent
@@ -268,7 +268,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                           context,
                                         )
                                       : const Color(0x00000000),
-                                  width: 2.5,
+                                  width: 2,
+                                ),
+                              ),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: option.color,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: CupertinoColors.separator
+                                        .resolveFrom(context),
+                                    width: 0.5,
+                                  ),
                                 ),
                               ),
                             ),
@@ -434,7 +445,7 @@ class _TileIcon extends StatelessWidget {
         color: color,
         borderRadius: BorderRadius.circular(7),
       ),
-      child: Icon(icon, color: CupertinoColors.white, size: 18),
+      child: Icon(icon, color: onColor(color), size: 18),
     );
   }
 }

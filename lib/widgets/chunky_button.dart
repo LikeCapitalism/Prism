@@ -130,6 +130,9 @@ class _ChunkyButtonState extends State<ChunkyButton> {
     }
     final label = Text(
       widget.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
       style: TextStyle(
         color: text,
         fontSize: 17,
@@ -137,14 +140,18 @@ class _ChunkyButtonState extends State<ChunkyButton> {
         letterSpacing: 0.2,
       ),
     );
-    if (widget.icon == null) return label;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(widget.icon, color: text, size: 20),
-        const SizedBox(width: 8),
-        label,
-      ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: widget.icon == null
+          ? label
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(widget.icon, color: text, size: 20),
+                const SizedBox(width: 8),
+                Flexible(child: label),
+              ],
+            ),
     );
   }
 }

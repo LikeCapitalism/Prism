@@ -58,11 +58,6 @@ void main() {
       await tap(tester, "I'm brand new");
       await tap(tester, 'Continue');
 
-      await tap(tester, '@alex:matrix.org');
-      await tap(tester, 'Check');
-      expect(find.text('Nicely done!'), findsOneWidget);
-      await tap(tester, 'Continue');
-
       expect(find.text('Recommended'), findsOneWidget);
       await tap(tester, 'Continue');
 
@@ -82,7 +77,7 @@ void main() {
     });
   }
 
-  testWidgets('wrong quiz answer shows the correction', (tester) async {
+  testWidgets('own server path asks for an address', (tester) async {
     await pumpApp(tester, const Size(390, 844));
     await tap(tester, 'Get started');
     await tap(tester, 'Continue');
@@ -90,18 +85,14 @@ void main() {
     await tap(tester, 'Continue');
     await tap(tester, 'I run my own server');
     await tap(tester, 'Continue');
-    await tap(tester, 'alex@matrix.org');
-    await tap(tester, 'Check');
-    expect(find.text('Not quite'), findsOneWidget);
-    expect(find.textContaining('The answer is'), findsOneWidget);
-    expect(find.text('SERVER'), findsOneWidget);
-    await tap(tester, 'Got it');
     expect(find.text('Another server'), findsOneWidget);
+    expect(find.textContaining('Matrix ID'), findsNothing);
     await tester.enterText(find.byType(CupertinoTextField), 'chat.example.org');
     await tester.pump();
     await tap(tester, 'Continue');
     await tap(tester, 'Looks great');
     expect(find.text('chat.example.org'), findsOneWidget);
+    expect(find.text('Expert'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
   });
 

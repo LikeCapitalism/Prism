@@ -6,8 +6,11 @@ import 'package:matrix/matrix.dart';
 import '../services/matrix_bootstrap.dart';
 import '../services/oauth_sign_in.dart';
 import '../state/app_state.dart';
+import '../theme/palette.dart';
 import '../widgets/chunky_button.dart';
 import '../widgets/prism_mascot.dart';
+import 'registration.dart';
+import 'sign_up_flow.dart';
 
 enum _Probe { checking, oauth, password, unreachable }
 
@@ -30,6 +33,12 @@ class _AuthScreenState extends State<AuthScreen> {
   _Probe _probe = _Probe.checking;
   String _probed = '';
   Timer? _debounce;
+  Timer? _nameDebounce;
+  bool? _nameFree;
+  String? _nameProblem;
+  String _nameChecked = '';
+
+  static const signUpServer = 'unredacted.org';
 
   @override
   void initState() {
@@ -43,6 +52,7 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _nameDebounce?.cancel();
     _server.dispose();
     _username.dispose();
     _password.dispose();
@@ -74,6 +84,7 @@ class _AuthScreenState extends State<AuthScreen> {
     }
     if (_localpart.isEmpty || _password.text.isEmpty) return false;
     if (_signUp && _password.text != _confirm.text) return false;
+    if (_signUp && _nameFree == false) return false;
     return true;
   }
 
@@ -107,6 +118,7 @@ class _AuthScreenState extends State<AuthScreen> {
     }
     if (!mounted || _probed != name) return;
     setState(() => _probe = result);
+    _scheduleNameCheck();
   }
 
   void _onUsernameChanged(String value) {
@@ -119,7 +131,47 @@ class _AuthScreenState extends State<AuthScreen> {
         _onServerChanged(server);
       }
     }
+    _scheduleNameCheck();
     setState(() {});
+  }
+
+  void _scheduleNameCheck() {
+    _nameDebounce?.cancel();
+    _nameFree = null;
+    _nameProblem = null;
+    if (!_signUp || _probe != _Probe.password || _localpart.isEmpty) return;
+    _nameDebounce = Timer(const Duration(milliseconds: 500), _checkName);
+  }
+
+  Future<void> _checkName() async {
+    final name = _localpart;
+    _nameChecked = name;
+    final client = PrismScope.read(context).client;
+    bool? free;
+    String? problem;
+    try {
+      free = await client.checkUsernameAvailability(name) ?? true;
+    } on MatrixException catch (e) {
+      free = false;
+      problem = switch (e.error) {
+        MatrixError.M_USER_IN_USE => 'That username is taken.',
+        MatrixError.M_INVALID_USERNAME => 'Use only a–z, 0–9 and . _ = - /',
+        _ => null,
+      };
+      if (problem == null) free = null;
+    } catch (_) {
+      free = null;
+    }
+    if (!mounted || _nameChecked != name || _localpart != name) return;
+    setState(() {
+      _nameFree = free;
+      _nameProblem = problem;
+    });
+  }
+
+  void _useSignUpServer() {
+    _server.text = signUpServer;
+    _onServerChanged(signUpServer);
   }
 
   Future<void> _continueInBrowser() async {
@@ -154,7 +206,16 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       await state.setHomeserver(_serverName);
       if (_signUp) {
-        await _register(client);
+        final registration = Registration(
+          client: client,
+          username: _localpart,
+          password: _password.text,
+        );
+        final done = await registration.start();
+        if (done || !mounted) return;
+        setState(() => _busy = false);
+        await SignUpFlow.open(context, registration);
+        return;
       } else {
         await client.login(
           LoginType.mLoginPassword,
@@ -172,44 +233,11 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  Future<void> _register(Client client) async {
-    AuthenticationData? auth;
-    for (var attempt = 0; attempt < 4; attempt++) {
-      try {
-        await client.register(
-          username: _localpart,
-          password: _password.text,
-          initialDeviceDisplayName: MatrixBootstrap.deviceName(),
-          auth: auth,
-        );
-        return;
-      } on MatrixException catch (e) {
-        if (e.error == MatrixError.M_FORBIDDEN) {
-          throw _AuthProblem('$_serverName isn’t accepting new accounts.');
-        }
-        final flows = e.authenticationFlows;
-        if (flows == null || e.session == null) rethrow;
-        final completed = (e.raw['completed'] as List?)?.cast<String>() ?? [];
-        const easy = {AuthenticationTypes.dummy, 'm.login.terms'};
-        final flow = flows.firstWhere(
-          (f) => f.stages.every(easy.contains),
-          orElse: () => const AuthenticationFlow([]),
-        );
-        final next = flow.stages.where((s) => !completed.contains(s));
-        if (flow.stages.isEmpty || next.isEmpty) {
-          throw _AuthProblem(
-            '$_serverName needs extra checks to sign up, like a captcha or email. '
-            'Create your account on its website, then sign in here.',
-          );
-        }
-        auth = AuthenticationData(type: next.first, session: e.session);
-      }
-    }
-    throw _AuthProblem('Sign up did not finish. Please try again.');
-  }
-
   String _describe(MatrixException e) {
     if (e.errcode == 'M_WEAK_PASSWORD') return 'Pick a stronger password.';
+    if (_signUp && e.error == MatrixError.M_FORBIDDEN) {
+      return '$_serverName isn’t accepting new accounts. Try $signUpServer.';
+    }
     switch (e.error) {
       case MatrixError.M_FORBIDDEN:
         return 'That username and password don’t match.';
@@ -283,10 +311,13 @@ class _AuthScreenState extends State<AuthScreen> {
                         width: double.infinity,
                         child: CupertinoSlidingSegmentedControl<bool>(
                           groupValue: _signUp,
-                          onValueChanged: (v) => setState(() {
-                            _signUp = v ?? false;
-                            _error = null;
-                          }),
+                          onValueChanged: (v) {
+                            setState(() {
+                              _signUp = v ?? false;
+                              _error = null;
+                            });
+                            _scheduleNameCheck();
+                          },
                           children: const {
                             false: Padding(
                               padding: EdgeInsets.symmetric(vertical: 6),
@@ -432,6 +463,28 @@ class _AuthScreenState extends State<AuthScreen> {
               : 'You’ll sign in on $_serverName’s secure page, then come right back.',
           style: style,
         );
+      case _ when _signUp && _nameProblem != null:
+        return Text(
+          _nameProblem!,
+          style: style.copyWith(color: CupertinoColors.systemRed),
+        );
+      case _ when _signUp && _nameFree == true:
+        return Row(
+          children: [
+            const Icon(
+              CupertinoIcons.checkmark_circle_fill,
+              size: 15,
+              color: PrismColors.success,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                '@$_localpart:$_serverName is available',
+                style: style,
+              ),
+            ),
+          ],
+        );
       case _:
         return Text(
           _signUp
@@ -453,6 +506,14 @@ class _AuthScreenState extends State<AuthScreen> {
             loading: _busy,
             onPressed: ready ? _continueInBrowser : null,
           ),
+          if (_signUp && _serverName != signUpServer) ...[
+            const SizedBox(height: 12),
+            ChunkyButton(
+              label: 'Sign up in Prism on $signUpServer',
+              style: ChunkyStyle.outline,
+              onPressed: _busy ? null : _useSignUpServer,
+            ),
+          ],
           if (!_signUp) ...[
             const SizedBox(height: 12),
             ChunkyButton(

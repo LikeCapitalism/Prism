@@ -6,16 +6,28 @@ import '../theme/palette.dart';
 
 enum ThemeChoice { system, light, dark }
 
-class AppState extends ChangeNotifier {
+class AppState extends ChangeNotifier with WidgetsBindingObserver {
   AppState({required this.client, required this.prefs}) {
     client.onLoginStateChanged.stream.listen((_) => notifyListeners());
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (theme == ThemeChoice.system) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   final Client client;
   final SharedPreferences prefs;
 
   static const _onboardedKey = 'onboarded';
-  static const _accentKey = 'accent';
+  static const _accentKey = 'accent_name';
   static const _themeKey = 'theme';
   static const _homeserverKey = 'homeserver';
   static const _intentsKey = 'intents';
@@ -26,13 +38,23 @@ class AppState extends ChangeNotifier {
 
   bool get loggedIn => client.isLogged();
 
+  Brightness get effectiveBrightness =>
+      brightness ??
+      WidgetsBinding.instance.platformDispatcher.platformBrightness;
+
+  List<PrismAccent> get accents => PrismAccent.palette(effectiveBrightness);
+
   PrismAccent get accent {
-    final index = prefs.getInt(_accentKey) ?? 0;
-    return PrismAccent.all[index.clamp(0, PrismAccent.all.length - 1)];
+    final name = prefs.getString(_accentKey) ?? 'Mono';
+    return accents.firstWhere(
+      (a) => a.name == name,
+      orElse: () => accents.first,
+    );
   }
 
   ThemeChoice get theme =>
-      ThemeChoice.values[(prefs.getInt(_themeKey) ?? 0).clamp(0, 2)];
+      ThemeChoice.values[(prefs.getInt(_themeKey) ?? ThemeChoice.dark.index)
+          .clamp(0, 2)];
 
   Brightness? get brightness => switch (theme) {
     ThemeChoice.system => null,
@@ -49,7 +71,7 @@ class AppState extends ChangeNotifier {
   String? get experience => prefs.getString(_experienceKey);
 
   Future<void> setAccent(PrismAccent value) async {
-    await prefs.setInt(_accentKey, PrismAccent.all.indexOf(value));
+    await prefs.setString(_accentKey, value.name);
     notifyListeners();
   }
 
@@ -71,13 +93,18 @@ class AppState extends ChangeNotifier {
     String? experience,
   }) async {
     await prefs.setString(_homeserverKey, homeserver);
-    await prefs.setInt(_accentKey, PrismAccent.all.indexOf(accent));
+    await prefs.setString(_accentKey, accent.name);
     await prefs.setBool(_wantsSignUpKey, wantsSignUp);
     await prefs.setStringList(_intentsKey, intents);
     if (experience != null) await prefs.setString(_experienceKey, experience);
     await prefs.setBool(_onboardedKey, true);
     notifyListeners();
   }
+
+  String? oauthClientId(String key) => prefs.getString('oauth_client:$key');
+
+  Future<void> saveOauthClientId(String key, String id) =>
+      prefs.setString('oauth_client:$key', id);
 
   Future<void> replayOnboarding() async {
     await prefs.setBool(_onboardedKey, false);

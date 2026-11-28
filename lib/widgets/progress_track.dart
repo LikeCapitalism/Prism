@@ -9,7 +9,8 @@ class ProgressTrack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = PrismScope.of(context).accent.color;
+    final prism = PrismScope.of(context).accent;
+    final accent = prism.color;
     return Semantics(
       label: 'Progress',
       value: '${(value * 100).round()} percent',
@@ -44,7 +45,7 @@ class ProgressTrack extends StatelessWidget {
                     child: Container(
                       height: 4,
                       decoration: BoxDecoration(
-                        color: CupertinoColors.white.withValues(alpha: 0.35),
+                        color: prism.highlight,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),

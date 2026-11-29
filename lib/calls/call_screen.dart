@@ -167,6 +167,7 @@ class _CallScreenState extends State<CallScreen> {
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFF000000),
       child: Stack(
+        fit: StackFit.expand,
         children: [
           if (remoteVideo)
             Positioned.fill(

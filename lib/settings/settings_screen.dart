@@ -12,6 +12,7 @@ import '../theme/palette.dart';
 import '../widgets/avatar.dart';
 import '../widgets/qr.dart';
 import '../services/push_service.dart';
+import '../services/app_lock.dart';
 import 'admin_screen.dart';
 import 'sessions_screen.dart';
 import 'verification_screen.dart';
@@ -36,6 +37,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final client = PrismScope.read(context).client;
     _profile = client.fetchOwnProfile();
     _needsUnlock = _checkUnlock(client);
+    AppLock.available().then((kind) {
+      if (mounted) setState(() => _biometric = kind);
+    });
   }
 
   Future<bool> _checkUnlock(Client client) async {
@@ -175,6 +179,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'displayname': name.trim(),
     });
     _reloadProfile();
+  }
+
+  BiometricKind? _biometric;
+
+  Future<void> _toggleLock(bool value) async {
+    final state = PrismScope.read(context);
+    final kind = _biometric;
+    if (kind == null) return;
+    final ok = await AppLock.authenticate(
+      value
+          ? 'Turn on ${AppLock.label(kind)} for Prism'
+          : 'Turn off ${AppLock.label(kind)} for Prism',
+    );
+    if (ok) await state.setAppLockEnabled(value);
   }
 
   bool get _ownDeviceUnverified {
@@ -629,6 +647,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             : 'Unavailable',
                       ),
                     ),
+                    if (_biometric != null)
+                      CupertinoListTile(
+                        leading: const _TileIcon(
+                          icon: CupertinoIcons.lock_fill,
+                          color: Color(0xFF5856D6),
+                        ),
+                        title: Text('${AppLock.label(_biometric!)} Lock'),
+                        trailing: CupertinoSwitch(
+                          value: state.appLockEnabled,
+                          activeTrackColor: PrismColors.success,
+                          onChanged: _toggleLock,
+                        ),
+                      ),
                     if (_ownDeviceUnverified)
                       CupertinoListTile(
                         leading: const _TileIcon(

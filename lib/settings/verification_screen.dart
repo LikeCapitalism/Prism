@@ -28,6 +28,7 @@ class VerificationScreen extends StatefulWidget {
 class _VerificationScreenState extends State<VerificationScreen> {
   final _key = TextEditingController();
   bool _busy = false;
+  bool _methodChosen = false;
 
   KeyVerification get request => widget.request;
 
@@ -36,15 +37,21 @@ class _VerificationScreenState extends State<VerificationScreen> {
     super.initState();
     request.onUpdate = () {
       if (!mounted) return;
-      if (request.state == KeyVerificationState.askChoice &&
-          request.possibleMethods.contains(EventTypes.Sas)) {
-        request.continueVerification(EventTypes.Sas);
-      }
+      _chooseEmojiOnce();
       if (request.state == KeyVerificationState.done) {
         HapticFeedback.mediumImpact();
       }
       setState(() {});
     };
+    _chooseEmojiOnce();
+  }
+
+  void _chooseEmojiOnce() {
+    if (_methodChosen) return;
+    if (request.state != KeyVerificationState.askChoice) return;
+    if (!request.possibleMethods.contains(EventTypes.Sas)) return;
+    _methodChosen = true;
+    request.continueVerification(EventTypes.Sas);
   }
 
   @override

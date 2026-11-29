@@ -451,6 +451,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           SliverToBoxAdapter(
+            child: CupertinoListSection.insetGrouped(
+              header: const Text('NOTIFICATIONS'),
+              footer: Text(
+                'Alerts for new messages while Prism is running. Mute single chats in their details.',
+                style: TextStyle(color: secondary, fontSize: 13),
+              ),
+              children: [
+                CupertinoListTile(
+                  leading: const _TileIcon(
+                    icon: CupertinoIcons.bell_fill,
+                    color: Color(0xFFFF3B30),
+                  ),
+                  title: const Text('Show Notifications'),
+                  trailing: CupertinoSwitch(
+                    value: state.notificationsEnabled,
+                    activeTrackColor: PrismColors.success,
+                    onChanged: state.setNotificationsEnabled,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
             child: FutureBuilder<bool>(
               future: _needsUnlock,
               builder: (context, snapshot) {

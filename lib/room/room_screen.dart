@@ -25,6 +25,8 @@ class _RoomScreenState extends State<RoomScreen> {
   final _scroll = ScrollController();
   bool _loadingHistory = false;
   String? _markedRead;
+  Event? _replyTo;
+  Event? _editing;
   StreamSubscription<Object?>? _typingSub;
 
   static const _bubbleTypes = {
@@ -112,6 +114,44 @@ class _RoomScreenState extends State<RoomScreen> {
       Logs().w('History request failed', e);
     } finally {
       if (mounted) setState(() => _loadingHistory = false);
+    }
+  }
+
+  void _reply(Event event) => setState(() {
+    _editing = null;
+    _replyTo = event;
+  });
+
+  void _edit(Event event) => setState(() {
+    _replyTo = null;
+    _editing = event;
+  });
+
+  void _clearContext() => setState(() {
+    _replyTo = null;
+    _editing = null;
+  });
+
+  void _toggleReaction(Event event, String key) {
+    final timeline = _timeline;
+    final room = _room;
+    if (timeline == null || room == null) return;
+    final mine = event
+        .aggregatedEvents(timeline, RelationshipTypes.reaction)
+        .where(
+          (r) =>
+              !r.redacted &&
+              r.senderId == room.client.userID &&
+              r.content
+                      .tryGetMap<String, Object?>('m.relates_to')
+                      ?.tryGet<String>('key') ==
+                  key,
+        )
+        .firstOrNull;
+    if (mine != null) {
+      mine.redactEvent().catchError((_) => null);
+    } else {
+      room.sendReaction(event.eventId, key).catchError((_) => null);
     }
   }
 
@@ -276,6 +316,9 @@ class _RoomScreenState extends State<RoomScreen> {
                                       !_needsHeader(newer, event) &&
                                       _groups(newer, event),
                                   showSender: true,
+                                  onReply: _reply,
+                                  onEdit: _edit,
+                                  onReact: _toggleReaction,
                                 )
                               : _SystemNote(event: event);
                           if (!header) return child;
@@ -290,7 +333,16 @@ class _RoomScreenState extends State<RoomScreen> {
                       ),
                     ),
             ),
-            if (room.membership == Membership.join) Composer(room: room),
+            if (room.membership == Membership.join)
+              Composer(
+                room: room,
+                replyTo: _replyTo,
+                editing: _editing,
+                editingText: _editing == null || timeline == null
+                    ? null
+                    : PrismFormat.snippet(_editing!.getDisplayEvent(timeline)),
+                onDismissContext: _clearContext,
+              ),
           ],
         ),
       ),

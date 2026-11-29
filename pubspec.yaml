@@ -47,6 +47,7 @@ flutter:
   uses-material-design: false
   assets:
     - assets/branding/icon.png
+    - assets/app_icons/
 
 dependency_overrides:
   flutter_web_auth_2_desktop_webview:

@@ -13,7 +13,9 @@ import '../widgets/avatar.dart';
 import '../widgets/qr.dart';
 import '../services/push_service.dart';
 import '../services/app_lock.dart';
+import '../services/app_icon.dart';
 import 'admin_screen.dart';
+import 'app_icon_screen.dart';
 import 'recovery.dart';
 import 'sessions_screen.dart';
 import 'verification_screen.dart';
@@ -599,6 +601,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         BubbleStyle.gradient: Text('Gradient'),
                         BubbleStyle.prism: Text('Prism'),
                       },
+                    ),
+                  ),
+                ),
+                CupertinoListTile(
+                  leading: Image.asset(
+                    AppIcon.asset(state.accent.name, state.iconMood),
+                    width: 32,
+                    height: 32,
+                  ),
+                  title: const Text('App Icon'),
+                  additionalInfo: Text(AppIcon.label(state.iconMood)),
+                  trailing: const CupertinoListTileChevron(),
+                  onTap: () => Navigator.of(context).push(
+                    CupertinoPageRoute<void>(
+                      builder: (_) => const AppIconScreen(),
                     ),
                   ),
                 ),

@@ -2,9 +2,11 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/app_icon.dart';
 import '../services/call_service.dart';
 import '../services/notification_service.dart';
 import '../theme/palette.dart';
+import '../widgets/prism_mascot.dart';
 
 enum ThemeChoice { system, light, dark }
 
@@ -235,6 +237,24 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   static const _intentsKey = 'intents';
   static const _experienceKey = 'experience';
   static const _wantsSignUpKey = 'wants_sign_up';
+  static const _iconMoodKey = 'icon_mood';
+
+  MascotMood get iconMood {
+    final name = prefs.getString(_iconMoodKey);
+    return AppIcon.moods.firstWhere(
+      (m) => m.name == name,
+      orElse: () => MascotMood.happy,
+    );
+  }
+
+  Future<void> setIconMood(MascotMood mood) async {
+    await prefs.setString(_iconMoodKey, mood.name);
+    notifyListeners();
+    await syncAppIcon();
+  }
+
+  Future<void> syncAppIcon() =>
+      AppIcon.apply(prefs.getString(_accentKey) ?? 'Mono', iconMood);
 
   bool get onboarded => prefs.getBool(_onboardedKey) ?? false;
 
@@ -277,6 +297,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> setAccent(PrismAccent value) async {
     await prefs.setString(_accentKey, value.name);
     notifyListeners();
+    await syncAppIcon();
   }
 
   Future<void> setTheme(ThemeChoice value) async {
@@ -303,6 +324,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (experience != null) await prefs.setString(_experienceKey, experience);
     await prefs.setBool(_onboardedKey, true);
     notifyListeners();
+    await syncAppIcon();
   }
 
   String? oauthClientId(String key) => prefs.getString('oauth_client:$key');

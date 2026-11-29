@@ -40,4 +40,5 @@ Future<void> main(List<String> args) async {
   state.calls = CallService(state);
   await PushService.init(state: state);
   runApp(PrismApp(state: state));
+  state.syncAppIcon();
 }

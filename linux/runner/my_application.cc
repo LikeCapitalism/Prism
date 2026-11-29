@@ -11,6 +11,46 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+static gchar* default_icon_path() {
+  g_autofree gchar* exe_path = g_file_read_link("/proc/self/exe", nullptr);
+  if (exe_path == nullptr) return nullptr;
+  g_autofree gchar* exe_dir = g_path_get_dirname(exe_path);
+  return g_build_filename(exe_dir, "data", "flutter_assets", "assets",
+                          "branding", "icon.png", nullptr);
+}
+
+static void icon_call_cb(FlMethodChannel* channel, FlMethodCall* call,
+                         gpointer user_data) {
+  GtkWindow* window = GTK_WINDOW(user_data);
+  if (g_strcmp0(fl_method_call_get_name(call), "set") != 0) {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  FlValue* args = fl_method_call_get_args(call);
+  FlValue* png = nullptr;
+  if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP) {
+    png = fl_value_lookup_string(args, "png");
+  }
+  gboolean applied = FALSE;
+  if (png != nullptr && fl_value_get_type(png) == FL_VALUE_TYPE_UINT8_LIST) {
+    g_autoptr(GdkPixbufLoader) loader = gdk_pixbuf_loader_new();
+    if (gdk_pixbuf_loader_write(loader, fl_value_get_uint8_list(png),
+                                fl_value_get_length(png), nullptr) &&
+        gdk_pixbuf_loader_close(loader, nullptr)) {
+      GdkPixbuf* pixbuf = gdk_pixbuf_loader_get_pixbuf(loader);
+      if (pixbuf != nullptr) {
+        gtk_window_set_icon(window, pixbuf);
+        applied = TRUE;
+      }
+    }
+  }
+  if (!applied) {
+    g_autofree gchar* path = default_icon_path();
+    if (path != nullptr) gtk_window_set_icon_from_file(window, path, nullptr);
+  }
+  fl_method_call_respond_success(call, nullptr, nullptr);
+}
+
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
@@ -22,12 +62,8 @@ static void my_application_activate(GApplication* application) {
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
 
-  g_autofree gchar* exe_path = g_file_read_link("/proc/self/exe", nullptr);
-  if (exe_path != nullptr) {
-    g_autofree gchar* exe_dir = g_path_get_dirname(exe_path);
-    g_autofree gchar* icon_path =
-        g_build_filename(exe_dir, "data", "flutter_assets", "assets",
-                         "branding", "icon.png", nullptr);
+  g_autofree gchar* icon_path = default_icon_path();
+  if (icon_path != nullptr) {
     gtk_window_set_icon_from_file(window, icon_path, nullptr);
   }
 
@@ -49,6 +85,15 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  FlMethodChannel* icon_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "prism/app_icon", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(icon_channel, icon_call_cb, window,
+                                            nullptr);
+  g_object_set_data_full(G_OBJECT(window), "prism-icon-channel", icon_channel,
+                         g_object_unref);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

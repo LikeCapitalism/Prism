@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/notification_service.dart';
 import '../theme/palette.dart';
 
 enum ThemeChoice { system, light, dark }
@@ -27,6 +28,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final SharedPreferences prefs;
 
   final ValueNotifier<String?> roomRequest = ValueNotifier(null);
+  NotificationService? notifications;
+
+  static const _notificationsKey = 'notifications';
+
+  bool get notificationsEnabled => prefs.getBool(_notificationsKey) ?? true;
+
+  Future<void> setNotificationsEnabled(bool value) async {
+    await prefs.setBool(_notificationsKey, value);
+    notifyListeners();
+    if (value) await notifications?.requestPermission();
+  }
+
   String? activeRoomId;
 
   void openRoom(String roomId) {

@@ -340,6 +340,17 @@ class _ChatRowState extends State<_ChatRow> {
                                 ),
                               ),
                             ),
+                            if (room.pushRuleState != PushRuleState.notify)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: Icon(
+                                  CupertinoIcons.bell_slash_fill,
+                                  size: 14,
+                                  color: CupertinoColors.tertiaryLabel
+                                      .resolveFrom(context),
+                                  semanticLabel: 'Muted',
+                                ),
+                              ),
                             const SizedBox(width: 8),
                             Text(
                               PrismFormat.listTime(time),

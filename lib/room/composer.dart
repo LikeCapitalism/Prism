@@ -6,11 +6,14 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/matrix.dart';
+import 'package:pasteboard/pasteboard.dart';
 
 import '../state/app_state.dart';
 import '../utils/format.dart';
 import '../widgets/avatar.dart';
+import 'attachments.dart';
 import 'poll.dart';
+import 'voice.dart';
 
 class Composer extends StatefulWidget {
   const Composer({
@@ -38,6 +41,7 @@ class _ComposerState extends State<Composer> {
   Timer? _typingTimer;
   bool _typing = false;
   List<User> _suggestions = const [];
+  bool _recording = false;
 
   bool get _desktop =>
       defaultTargetPlatform == TargetPlatform.macOS ||
@@ -81,6 +85,14 @@ class _ComposerState extends State<Composer> {
     final enter =
         event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey == LogicalKeyboardKey.numpadEnter;
+    final paste =
+        event.logicalKey == LogicalKeyboardKey.keyV &&
+        (HardwareKeyboard.instance.isMetaPressed ||
+            HardwareKeyboard.instance.isControlPressed);
+    if (paste) {
+      _pasteImage();
+      return KeyEventResult.ignored;
+    }
     if (enter && !HardwareKeyboard.instance.isShiftPressed) {
       _send();
       return KeyEventResult.handled;
@@ -204,24 +216,26 @@ class _ComposerState extends State<Composer> {
   Future<void> _attach() async {
     final file = await openFile();
     if (file == null) return;
-    final bytes = await file.readAsBytes();
-    final matrixFile = MatrixFile.fromMimeType(
-      bytes: bytes,
-      name: file.name,
-      mimeType: file.mimeType,
-    );
-    final room = widget.room;
-    if (matrixFile is MatrixImageFile) {
-      final image = await MatrixImageFile.create(
-        bytes: bytes,
+    await sendFile(
+      widget.room,
+      PendingFile(
+        bytes: await file.readAsBytes(),
         name: file.name,
-        mimeType: matrixFile.mimeType,
-        nativeImplementations: room.client.nativeImplementations,
-      );
-      await room.sendFileEvent(image, shrinkImageMaxDimension: 1600);
-    } else {
-      await room.sendFileEvent(matrixFile);
-    }
+        mimeType: file.mimeType,
+      ),
+    );
+  }
+
+  Future<void> _pasteImage() async {
+    final bytes = await Pasteboard.image;
+    if (bytes == null || !mounted) return;
+    await confirmAndSend(context, widget.room, [
+      PendingFile(
+        bytes: bytes,
+        name: 'Pasted image.png',
+        mimeType: 'image/png',
+      ),
+    ]);
   }
 
   @override
@@ -272,7 +286,12 @@ class _ComposerState extends State<Composer> {
                       curve: Curves.easeOutCubic,
                       child: _contextBar(context, accent),
                     ),
-                    _inputRow(context, accent, hasText),
+                    _recording
+                        ? VoiceRecorderBar(
+                            room: widget.room,
+                            onClose: () => setState(() => _recording = false),
+                          )
+                        : _inputRow(context, accent, hasText),
                   ],
                 ),
         ),
@@ -437,14 +456,20 @@ class _ComposerState extends State<Composer> {
           child: CupertinoButton(
             padding: const EdgeInsets.all(2),
             minimumSize: const Size(36, 36),
-            onPressed: hasText ? _send : null,
+            onPressed: hasText
+                ? _send
+                : widget.editing == null
+                ? () => setState(() => _recording = true)
+                : null,
             child: Icon(
-              CupertinoIcons.arrow_up_circle_fill,
+              hasText || widget.editing != null
+                  ? CupertinoIcons.arrow_up_circle_fill
+                  : CupertinoIcons.mic_circle_fill,
               size: 34,
               color: hasText
                   ? accent
-                  : CupertinoColors.systemGrey3.resolveFrom(context),
-              semanticLabel: 'Send',
+                  : CupertinoColors.systemGrey.resolveFrom(context),
+              semanticLabel: hasText ? 'Send' : 'Record voice message',
             ),
           ),
         ),

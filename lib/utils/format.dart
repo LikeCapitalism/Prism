@@ -47,6 +47,17 @@ abstract final class PrismFormat {
     return 'Last active ${DateFormat.yMMMd().format(time)}';
   }
 
+  static String snippet(Event event) => event
+      .calcLocalizedBody(
+        i18n,
+        hideReply: true,
+        hideEdit: true,
+        plaintextBody: true,
+        removeMarkdown: true,
+      )
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
   static String preview(Room room) {
     if (room.membership == Membership.invite) return 'Invited you to chat';
     final event = room.lastEvent;

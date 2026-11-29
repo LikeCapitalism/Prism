@@ -8,9 +8,113 @@ import '../theme/palette.dart';
 enum ThemeChoice { system, light, dark }
 
 class AppState extends ChangeNotifier with WidgetsBindingObserver {
-  AppState({required this.client, required this.prefs}) {
-    client.onLoginStateChanged.stream.listen((_) => notifyListeners());
+  AppState({
+    required Client client,
+    required this.prefs,
+    String name = 'prism',
+    this.createClient,
+  }) {
+    _add(client, name);
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  final SharedPreferences prefs;
+  final Future<Client> Function(String name)? createClient;
+
+  final List<Client> clients = [];
+  final Map<Client, String> _names = {};
+  final Set<Client> _signedIn = {};
+  int _active = 0;
+
+  static const _accountsKey = 'accounts';
+  static const _activeKey = 'active_account';
+
+  Client get client => clients[_active];
+
+  String nameOf(Client c) => _names[c] ?? 'prism';
+
+  List<Client> get signedInClients =>
+      clients.where((c) => c.isLogged()).toList(growable: false);
+
+  static List<String> savedAccounts(SharedPreferences prefs) =>
+      prefs.getStringList(_accountsKey) ?? const ['prism'];
+
+  static String savedActive(SharedPreferences prefs) =>
+      prefs.getString(_activeKey) ?? 'prism';
+
+  void _add(Client c, String name) {
+    clients.add(c);
+    _names[c] = name;
+    if (c.isLogged()) _signedIn.add(c);
+    c.onLoginStateChanged.stream.listen((login) {
+      if (login == LoginState.loggedIn) {
+        _signedIn.add(c);
+      } else if (_signedIn.remove(c) && clients.length > 1) {
+        _remove(c);
+        return;
+      }
+      notifyListeners();
+    });
+    notifications?.attach(c);
+  }
+
+  void addRestored(Client c, String name) => _add(c, name);
+
+  void restoreActive() {
+    final name = savedActive(prefs);
+    final index = clients.indexWhere((c) => _names[c] == name);
+    if (index >= 0) _active = index;
+  }
+
+  Future<void> _saveAccounts() async {
+    await prefs.setStringList(_accountsKey, [
+      for (final c in clients) _names[c]!,
+    ]);
+    await prefs.setString(_activeKey, _names[client]!);
+  }
+
+  Future<void> switchTo(Client c) async {
+    final index = clients.indexOf(c);
+    if (index < 0 || index == _active) return;
+    _active = index;
+    await _saveAccounts();
+    notifyListeners();
+  }
+
+  Future<void> addAccount() async {
+    final create = createClient;
+    if (create == null) return;
+    final name = 'prism-${DateTime.now().millisecondsSinceEpoch}';
+    final c = await create(name);
+    _add(c, name);
+    _active = clients.length - 1;
+    await _saveAccounts();
+    notifyListeners();
+  }
+
+  bool get canCancelAdding =>
+      !client.isLogged() && clients.any((c) => c.isLogged());
+
+  Future<void> cancelAdding() async {
+    if (!canCancelAdding) return;
+    _remove(client);
+  }
+
+  void _remove(Client c) {
+    final index = clients.indexOf(c);
+    if (index < 0) return;
+    clients.removeAt(index);
+    _names.remove(c);
+    notifications?.detach(c);
+    if (_active >= clients.length || _active == index) {
+      final next = clients.indexWhere((x) => x.isLogged());
+      _active = next < 0 ? 0 : next;
+    } else if (index < _active) {
+      _active--;
+    }
+    _saveAccounts();
+    c.dispose().catchError((_) {});
+    notifyListeners();
   }
 
   @override
@@ -23,9 +127,6 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
-
-  final Client client;
-  final SharedPreferences prefs;
 
   final ValueNotifier<String?> roomRequest = ValueNotifier(null);
   NotificationService? notifications;
@@ -45,6 +146,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   void openRoom(String roomId) {
     roomRequest.value = null;
     roomRequest.value = roomId;
+  }
+
+  Future<void> openRoomFor(String account, String roomId) async {
+    final target = clients.where((c) => _names[c] == account).firstOrNull;
+    if (target != null && target != client) {
+      await switchTo(target);
+      WidgetsBinding.instance.addPostFrameCallback((_) => openRoom(roomId));
+      return;
+    }
+    openRoom(roomId);
   }
 
   static const _onboardedKey = 'onboarded';

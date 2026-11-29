@@ -10,6 +10,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   pasteboard
   record_linux
   url_launcher_linux
+  webcrypto
   window_to_front
 )
 

@@ -34,6 +34,7 @@ dependencies:
   unifiedpush_android: ^3.5.1
   unifiedpush_platform_interface: ^4.1.0
   local_auth: ^3.0.2
+  http: ^1.6.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

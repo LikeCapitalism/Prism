@@ -365,6 +365,41 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen> {
     );
   }
 
+  List<Room> get _addableSpaces => client.rooms
+      .where(
+        (r) =>
+            r.isSpace &&
+            r.membership == Membership.join &&
+            r.canChangeStateEvent(EventTypes.SpaceChild) &&
+            !r.spaceChildren.any((c) => c.roomId == room.id),
+      )
+      .toList();
+
+  Future<void> _addToSpace() async {
+    final space = await showCupertinoModalPopup<Room>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        title: const Text('Add to Space'),
+        actions: [
+          for (final s in _addableSpaces)
+            CupertinoActionSheetAction(
+              onPressed: () => Navigator.pop(sheet, s),
+              child: Text(s.getLocalizedDisplayname(PrismFormat.i18n)),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(sheet),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+    if (space == null) return;
+    await _run(
+      () => space.setSpaceChild(room.id),
+      'Couldn’t add the chat to the space',
+    );
+  }
+
   Future<void> _leave() async {
     final confirmed = await showCupertinoModalPopup<bool>(
       context: context,
@@ -537,6 +572,20 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen> {
                 ),
               ],
             ),
+            if (!room.isSpace && _addableSpaces.isNotEmpty)
+              CupertinoListSection.insetGrouped(
+                children: [
+                  CupertinoListTile(
+                    leading: Icon(
+                      CupertinoIcons.square_stack_3d_up_fill,
+                      color: CupertinoColors.label.resolveFrom(context),
+                    ),
+                    title: const Text('Add to Space'),
+                    trailing: const CupertinoListTileChevron(),
+                    onTap: _busy ? null : _addToSpace,
+                  ),
+                ],
+              ),
             CupertinoListSection.insetGrouped(
               header: Text(members == null ? 'MEMBERS' : 'MEMBERS ($joined)'),
               children: [

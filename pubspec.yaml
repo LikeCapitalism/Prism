@@ -25,6 +25,10 @@ dependencies:
   image_picker: ^1.2.4
   flutter_local_notifications: ^23.0.4
   html: ^0.15.7
+  pasteboard: ^0.6.2
+  desktop_drop: ^0.8.0
+  record: ^7.2.0
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   flutter_test:

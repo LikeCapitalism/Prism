@@ -127,8 +127,9 @@ class _MessageBubbleState extends State<MessageBubble> {
         : own
         ? accent.color
         : PrismColors.incomingBubble.resolveFrom(context);
+    final style = PrismScope.of(context).bubbleStyle;
     final textColor = own
-        ? accent.on
+        ? (style == BubbleStyle.prism ? const Color(0xFFFFFFFF) : accent.on)
         : CupertinoColors.label.resolveFrom(context);
 
     final isPoll =
@@ -151,7 +152,11 @@ class _MessageBubbleState extends State<MessageBubble> {
       padding: isMedia
           ? EdgeInsets.zero
           : const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-      decoration: BoxDecoration(color: bubbleColor, borderRadius: radius),
+      decoration: BoxDecoration(
+        color: bubbleColor,
+        borderRadius: radius,
+        gradient: own && !isMedia ? _ownGradient(context) : null,
+      ),
       child: _isReply && !event.redacted
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -283,6 +288,30 @@ class _MessageBubbleState extends State<MessageBubble> {
         ],
       ),
     );
+  }
+
+  Gradient? _ownGradient(BuildContext context) {
+    final state = PrismScope.of(context);
+    final accent = state.accent;
+    return switch (state.bubbleStyle) {
+      BubbleStyle.solid => null,
+      BubbleStyle.gradient => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [accent.highlight, accent.color],
+      ),
+      BubbleStyle.prism => const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color(0xFFFF453A),
+          Color(0xFFFF9F0A),
+          Color(0xFF30D158),
+          Color(0xFF0A84FF),
+          Color(0xFFBF5AF2),
+        ],
+      ),
+    };
   }
 
   void _failedMenu(BuildContext context) {

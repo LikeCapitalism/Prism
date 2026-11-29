@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "de.prism.prism"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

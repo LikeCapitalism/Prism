@@ -9,6 +9,8 @@ import 'package:matrix/matrix.dart';
 
 import '../state/app_state.dart';
 import '../utils/format.dart';
+import '../widgets/avatar.dart';
+import 'poll.dart';
 
 class Composer extends StatefulWidget {
   const Composer({
@@ -35,6 +37,7 @@ class _ComposerState extends State<Composer> {
   late final FocusNode _focus = FocusNode(onKeyEvent: _onKey);
   Timer? _typingTimer;
   bool _typing = false;
+  List<User> _suggestions = const [];
 
   bool get _desktop =>
       defaultTargetPlatform == TargetPlatform.macOS ||
@@ -85,8 +88,84 @@ class _ComposerState extends State<Composer> {
     return KeyEventResult.ignored;
   }
 
+  RegExpMatch? _mentionMatch() {
+    final selection = _controller.selection;
+    final end = selection.isValid
+        ? selection.baseOffset
+        : _controller.text.length;
+    if (end < 0 || end > _controller.text.length) return null;
+    return RegExp(r'(?:^|\s)@([^\s@]*)$')
+        .firstMatch(_controller.text.substring(0, end));
+  }
+
+  void _updateSuggestions() {
+    final match = _mentionMatch();
+    if (match == null) {
+      if (_suggestions.isNotEmpty) setState(() => _suggestions = const []);
+      return;
+    }
+    final query = match.group(1)!.toLowerCase();
+    final me = widget.room.client.userID;
+    final found = widget.room
+        .getParticipants()
+        .where(
+          (u) =>
+              u.id != me &&
+              (u.calcDisplayname().toLowerCase().contains(query) ||
+                  u.id.toLowerCase().contains(query)),
+        )
+        .take(5)
+        .toList();
+    setState(() => _suggestions = found);
+  }
+
+  void _insertMention(User user) {
+    final text = _controller.text;
+    final end = _controller.selection.isValid
+        ? _controller.selection.baseOffset
+        : text.length;
+    final start = text.lastIndexOf('@', end - 1);
+    if (start < 0) return;
+    final insert = '${user.id} ';
+    final next = text.replaceRange(start, end, insert);
+    _controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: start + insert.length),
+    );
+    setState(() => _suggestions = const []);
+    _focus.requestFocus();
+  }
+
+  Future<void> _plusMenu() async {
+    final choice = await showCupertinoModalPopup<String>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        actions: [
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.pop(sheet, 'file'),
+            child: const Text('Photo or File'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () => Navigator.pop(sheet, 'poll'),
+            child: const Text('Poll'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(sheet),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'file') await _attach();
+    if (choice == 'poll' && mounted) {
+      await PollComposer.show(context, widget.room);
+    }
+  }
+
   void _onChanged(String text) {
     setState(() {});
+    _updateSuggestions();
     if (text.isEmpty) {
       _stopTyping();
       return;
@@ -187,6 +266,7 @@ class _ComposerState extends State<Composer> {
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (_suggestions.isNotEmpty) _mentionList(context),
                     AnimatedSize(
                       duration: const Duration(milliseconds: 180),
                       curve: Curves.easeOutCubic,
@@ -196,6 +276,38 @@ class _ComposerState extends State<Composer> {
                   ],
                 ),
         ),
+      ),
+    );
+  }
+
+  Widget _mentionList(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+      decoration: BoxDecoration(
+        color: CupertinoColors.systemBackground.resolveFrom(context),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: CupertinoColors.separator.resolveFrom(context),
+          width: 0.5,
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final user in _suggestions)
+            CupertinoListTile(
+              leadingSize: 28,
+              leading: PrismAvatar(
+                name: user.calcDisplayname(),
+                mxc: user.avatarUrl,
+                client: widget.room.client,
+                size: 28,
+              ),
+              title: Text(user.calcDisplayname()),
+              subtitle: Text(user.id),
+              onTap: () => _insertMention(user),
+            ),
+        ],
       ),
     );
   }
@@ -284,7 +396,7 @@ class _ComposerState extends State<Composer> {
         CupertinoButton(
           padding: const EdgeInsets.all(4),
           minimumSize: const Size(36, 36),
-          onPressed: _attach,
+          onPressed: _plusMenu,
           child: Icon(
             CupertinoIcons.plus_circle_fill,
             size: 30,

@@ -26,6 +26,8 @@ class _CallScreenState extends State<CallScreen> {
   DateTime? _connectedAt;
   bool _speaker = false;
   bool _closing = false;
+  bool _stuck = false;
+  Timer? _watchdog;
 
   CallSession get call => widget.session;
 
@@ -48,6 +50,7 @@ class _CallScreenState extends State<CallScreen> {
       call.onStreamRemoved.stream.listen((_) => _bindStreams()),
     ]);
     _onState(call.state);
+    _armWatchdog();
     if (_mobile && call.type == CallType.kVideo) {
       _setSpeaker(true);
     }
@@ -61,9 +64,35 @@ class _CallScreenState extends State<CallScreen> {
     });
   }
 
+  void _armWatchdog() {
+    _watchdog?.cancel();
+    _watchdog = Timer(const Duration(seconds: 20), () {
+      if (!mounted) return;
+      final waiting =
+          call.state == CallState.kConnecting ||
+          call.state == CallState.kCreateAnswer ||
+          call.state == CallState.kCreateOffer;
+      if (waiting) setState(() => _stuck = true);
+    });
+  }
+
+  Future<void> _safely(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (e) {
+      Logs().w('Call action failed', e);
+    }
+    if (mounted) setState(() {});
+  }
+
   void _onState(CallState state) {
     if (!mounted) return;
+    if (state == CallState.kConnecting || state == CallState.kCreateAnswer) {
+      _armWatchdog();
+    }
     if (state == CallState.kConnected && _connectedAt == null) {
+      _watchdog?.cancel();
+      _stuck = false;
       _connectedAt = DateTime.now();
       HapticFeedback.mediumImpact();
       _ticker = Timer.periodic(
@@ -78,10 +107,10 @@ class _CallScreenState extends State<CallScreen> {
     setState(() {});
   }
 
-  void _closeSoon() {
+  void _closeSoon({bool immediately = false}) {
     if (_closing) return;
     _closing = true;
-    Future<void>.delayed(const Duration(milliseconds: 1200), () {
+    Future<void>.delayed(Duration(milliseconds: immediately ? 300 : 1200), () {
       if (mounted) Navigator.of(context).maybePop();
     });
   }
@@ -101,17 +130,26 @@ class _CallScreenState extends State<CallScreen> {
 
   Future<void> _hangup() async {
     HapticFeedback.mediumImpact();
-    if (call.state == CallState.kRinging && !call.isOutgoing) {
-      await call.reject();
-    } else {
-      await call.hangup(reason: CallErrorCode.userHangup);
+    final state = call.state;
+    if (state != CallState.kEnded && state != CallState.kEnding) {
+      try {
+        if (state == CallState.kRinging && !call.isOutgoing) {
+          await call.reject();
+        } else {
+          await call.hangup(reason: CallErrorCode.userHangup);
+        }
+      } catch (e) {
+        Logs().w('Hang up failed', e);
+      }
     }
-    _closeSoon();
+    _closing = false;
+    _closeSoon(immediately: true);
   }
 
   @override
   void dispose() {
     _ticker?.cancel();
+    _watchdog?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -135,7 +173,7 @@ class _CallScreenState extends State<CallScreen> {
         return 'Calling…';
       case CallState.kCreateAnswer:
       case CallState.kConnecting:
-        return 'Connecting…';
+        return _stuck ? 'Can’t connect' : 'Connecting…';
       case CallState.kConnected:
         final since = _connectedAt;
         if (since == null) return 'Connected';
@@ -221,6 +259,15 @@ class _CallScreenState extends State<CallScreen> {
                     shadows: [Shadow(blurRadius: 8, color: Color(0x88000000))],
                   ),
                 ),
+                if (_stuck)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(32, 16, 32, 0),
+                    child: Text(
+                      'The two devices can’t reach each other. This usually means the server has no TURN relay set up.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 14, color: Color(0x99FFFFFF)),
+                    ),
+                  ),
                 const Spacer(),
                 if (incoming)
                   _IncomingControls(
@@ -228,27 +275,26 @@ class _CallScreenState extends State<CallScreen> {
                     onDecline: _hangup,
                     onAccept: () {
                       HapticFeedback.mediumImpact();
-                      call.answer();
+                      _safely(call.answer);
                     },
                   )
                 else
                   _ActiveControls(
+                    mediaReady: call.localUserMediaStream != null,
                     muted: call.isMicrophoneMuted,
                     speaker: _speaker,
                     video: video,
                     cameraOff: call.isLocalVideoMuted,
                     showSpeaker: _mobile,
                     showSwitch: _mobile && video,
-                    onMute: () async {
-                      await call.setMicrophoneMuted(!call.isMicrophoneMuted);
-                      setState(() {});
-                    },
+                    onMute: () => _safely(
+                      () => call.setMicrophoneMuted(!call.isMicrophoneMuted),
+                    ),
                     onSpeaker: () => _setSpeaker(!_speaker),
-                    onCamera: () async {
-                      await call.setLocalVideoMuted(!call.isLocalVideoMuted);
-                      setState(() {});
-                    },
-                    onSwitch: _switchCamera,
+                    onCamera: () => _safely(
+                      () => call.setLocalVideoMuted(!call.isLocalVideoMuted),
+                    ),
+                    onSwitch: () => _safely(_switchCamera),
                     onHangup: _hangup,
                   ),
                 const SizedBox(height: 40),
@@ -284,11 +330,13 @@ class _RoundButton extends StatelessWidget {
     required this.onTap,
     this.active = false,
     this.color,
+    this.enabled = true,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final bool enabled;
   final bool active;
   final Color? color;
 
@@ -305,24 +353,30 @@ class _RoundButton extends StatelessWidget {
         : const Color(0xFFFFFFFF);
     return Semantics(
       button: true,
+      enabled: enabled,
       label: label,
       child: GestureDetector(
-        onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: size,
-              height: size,
-              decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
-              child: Icon(icon, color: iconColor, size: size * 0.42),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: const TextStyle(fontSize: 13, color: Color(0xFFFFFFFF)),
-            ),
-          ],
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? onTap : null,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 150),
+          opacity: enabled ? 1 : 0.4,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+                child: Icon(icon, color: iconColor, size: size * 0.42),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                style: const TextStyle(fontSize: 13, color: Color(0xFFFFFFFF)),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -366,6 +420,7 @@ class _IncomingControls extends StatelessWidget {
 
 class _ActiveControls extends StatelessWidget {
   const _ActiveControls({
+    required this.mediaReady,
     required this.muted,
     required this.speaker,
     required this.video,
@@ -379,6 +434,7 @@ class _ActiveControls extends StatelessWidget {
     required this.onHangup,
   });
 
+  final bool mediaReady;
   final bool muted;
   final bool speaker;
   final bool video;
@@ -406,6 +462,7 @@ class _ActiveControls extends StatelessWidget {
                   : CupertinoIcons.mic_fill,
               label: muted ? 'Unmute' : 'Mute',
               active: muted,
+              enabled: mediaReady,
               onTap: onMute,
             ),
             if (showSpeaker)
@@ -422,12 +479,14 @@ class _ActiveControls extends StatelessWidget {
                     : CupertinoIcons.video_camera_solid,
                 label: cameraOff ? 'Camera On' : 'Camera Off',
                 active: cameraOff,
+                enabled: mediaReady,
                 onTap: onCamera,
               ),
             if (showSwitch)
               _RoundButton(
                 icon: CupertinoIcons.camera_rotate_fill,
                 label: 'Flip',
+                enabled: mediaReady,
                 onTap: onSwitch,
               ),
           ],

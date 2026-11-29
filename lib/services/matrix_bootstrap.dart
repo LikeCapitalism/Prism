@@ -11,17 +11,24 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart' as ffi;
 
 abstract final class MatrixBootstrap {
   static bool encryptionAvailable = false;
+  static bool _vodReady = false;
 
-  static Future<Client> createClient() async {
+  static Future<void> _initVodozemac() async {
+    if (_vodReady) return;
+    _vodReady = true;
     try {
       await vod.init();
       encryptionAvailable = true;
     } catch (e) {
       Logs().w('Vodozemac unavailable, encryption disabled', e);
     }
+  }
+
+  static Future<Client> createClient([String name = 'prism']) async {
+    await _initVodozemac();
 
     final directory = await getApplicationSupportDirectory();
-    final path = p.join(directory.path, 'prism.sqlite');
+    final path = p.join(directory.path, '$name.sqlite');
 
     final useFfi = Platform.isWindows || Platform.isLinux;
     late final ffi.Database database;
@@ -37,10 +44,12 @@ abstract final class MatrixBootstrap {
     final client = Client(
       'Prism',
       database: await MatrixSdkDatabase.init(
-        'prism',
+        name,
         database: database,
         sqfliteFactory: factory,
-        fileStorageLocation: Uri.directory(p.join(directory.path, 'media')),
+        fileStorageLocation: Uri.directory(
+          p.join(directory.path, name == 'prism' ? 'media' : 'media-$name'),
+        ),
         deleteFilesAfterDuration: const Duration(days: 30),
       ),
       nativeImplementations: encryptionAvailable

@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:matrix/encryption.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:matrix/matrix.dart';
 
 import '../services/matrix_bootstrap.dart';
@@ -20,6 +23,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late Future<Profile> _profile;
+  bool _uploadingAvatar = false;
   late Future<bool> _needsUnlock;
 
   @override
@@ -37,6 +41,98 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return state.initialized && !state.connected;
     } catch (_) {
       return false;
+    }
+  }
+
+  void _reloadProfile() {
+    final client = PrismScope.read(context).client;
+    setState(
+      () => _profile = client.getProfileFromUserId(
+        client.userID!,
+        maxCacheAge: Duration.zero,
+      ),
+    );
+  }
+
+  bool get _hasCamera => Platform.isIOS || Platform.isAndroid;
+
+  void _photoActions(Profile profile) {
+    showCupertinoModalPopup<void>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        title: const Text('Profile Picture'),
+        actions: [
+          CupertinoActionSheetAction(
+            onPressed: () {
+              Navigator.pop(sheet);
+              _pickAvatar(ImageSource.gallery);
+            },
+            child: const Text('Choose Photo'),
+          ),
+          if (_hasCamera)
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(sheet);
+                _pickAvatar(ImageSource.camera);
+              },
+              child: const Text('Take Photo'),
+            ),
+          if (profile.avatarUrl != null)
+            CupertinoActionSheetAction(
+              isDestructiveAction: true,
+              onPressed: () {
+                Navigator.pop(sheet);
+                _setAvatar(null);
+              },
+              child: const Text('Remove Photo'),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(sheet),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickAvatar(ImageSource source) async {
+    final XFile? picked;
+    try {
+      picked = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 88,
+        requestFullMetadata: false,
+      );
+    } catch (e) {
+      _notice(
+        'Couldn’t open photos',
+        'Check that Prism is allowed to use your photos or camera.',
+      );
+      return;
+    }
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    await _setAvatar(
+      MatrixImageFile(
+        bytes: bytes,
+        name: picked.name,
+        mimeType: picked.mimeType,
+      ),
+    );
+  }
+
+  Future<void> _setAvatar(MatrixFile? file) async {
+    final client = PrismScope.read(context).client;
+    setState(() => _uploadingAvatar = true);
+    try {
+      await client.setAvatar(file);
+      if (mounted) _reloadProfile();
+    } catch (e) {
+      if (mounted) _notice('Couldn’t update your picture', 'Please try again.');
+    } finally {
+      if (mounted) setState(() => _uploadingAvatar = false);
     }
   }
 
@@ -74,12 +170,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await client.setProfileField(client.userID!, 'displayname', {
       'displayname': name.trim(),
     });
-    setState(
-      () => _profile = client.getProfileFromUserId(
-        client.userID!,
-        maxCacheAge: Duration.zero,
-      ),
-    );
+    _reloadProfile();
   }
 
   Future<void> _unlock() async {
@@ -207,11 +298,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     CupertinoListTile(
                       padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
                       leadingSize: 60,
-                      leading: PrismAvatar(
-                        name: name,
-                        mxc: profile?.avatarUrl,
-                        client: client,
-                        size: 60,
+                      leading: GestureDetector(
+                        onTap: profile == null || _uploadingAvatar
+                            ? null
+                            : () => _photoActions(profile),
+                        child: Semantics(
+                          button: true,
+                          label: 'Change profile picture',
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              PrismAvatar(
+                                key: ValueKey(profile?.avatarUrl),
+                                name: name,
+                                mxc: profile?.avatarUrl,
+                                client: client,
+                                size: 60,
+                              ),
+                              if (_uploadingAvatar)
+                                Container(
+                                  width: 60,
+                                  height: 60,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0x88000000),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const CupertinoActivityIndicator(
+                                    color: Color(0xFFFFFFFF),
+                                  ),
+                                ),
+                              Positioned(
+                                right: -2,
+                                bottom: -2,
+                                child: Container(
+                                  width: 24,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    color: accent.color,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: CupertinoColors
+                                          .secondarySystemGroupedBackground
+                                          .resolveFrom(context),
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    CupertinoIcons.camera_fill,
+                                    size: 12,
+                                    color: accent.on,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                       title: Text(
                         name,

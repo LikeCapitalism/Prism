@@ -62,7 +62,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     ThemeChoice.dark => Brightness.dark,
   };
 
-  String get homeserver => prefs.getString(_homeserverKey) ?? 'matrix.org';
+  static const defaultServer = 'likecapitalism.de';
+
+  String get homeserver => prefs.getString(_homeserverKey) ?? defaultServer;
 
   bool get wantsSignUp => prefs.getBool(_wantsSignUpKey) ?? true;
 

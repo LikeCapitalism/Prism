@@ -116,3 +116,6 @@ memory-bank/
 *.jks
 *.keystore
 key.properties
+
+assets/branding/pip3d/
+assets/branding/*.zip

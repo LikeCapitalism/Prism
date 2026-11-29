@@ -10,6 +10,7 @@ import '../services/matrix_bootstrap.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../widgets/avatar.dart';
+import '../widgets/qr.dart';
 import 'sessions_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -528,6 +529,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   additionalInfo: Text(client.userID ?? ''),
                   onTap: () => Clipboard.setData(
                     ClipboardData(text: client.userID ?? ''),
+                  ),
+                ),
+                CupertinoListTile(
+                  leading: const _TileIcon(
+                    icon: CupertinoIcons.qrcode,
+                    color: Color(0xFF34C759),
+                  ),
+                  title: const Text('My QR Code'),
+                  trailing: const CupertinoListTileChevron(),
+                  onTap: () => Navigator.of(context).push(
+                    CupertinoPageRoute<void>(
+                      builder: (_) => MyQrScreen(
+                        userId: client.userID ?? '',
+                        name: client.userID?.localpart ?? '',
+                      ),
+                    ),
                   ),
                 ),
                 CupertinoListTile(

@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:matrix/encryption.dart';
 
 import '../chats/chat_list.dart';
 import '../room/room_screen.dart';
 import '../settings/settings_screen.dart';
+import '../settings/verification_screen.dart';
 import '../state/app_state.dart';
 import '../widgets/prism_mascot.dart';
 
@@ -16,12 +20,27 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  StreamSubscription<KeyVerification>? _verifications;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) PrismScope.read(context).notifications?.askOnce();
+      if (!mounted) return;
+      final state = PrismScope.read(context);
+      state.notifications?.askOnce();
+      _verifications = state.client.onKeyVerificationRequest.stream.listen((
+        request,
+      ) {
+        if (mounted) VerificationScreen.open(context, request);
+      });
     });
+  }
+
+  @override
+  void dispose() {
+    _verifications?.cancel();
+    super.dispose();
   }
 
   @override

@@ -5,7 +5,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../theme/palette.dart';
 
-enum MascotMood { happy, excited, curious, sad }
+enum MascotMood { happy, excited, curious, sad, wink, love, cool }
 
 class PrismMascot extends StatefulWidget {
   const PrismMascot({
@@ -212,8 +212,12 @@ class _MascotPainter extends CustomPainter {
       cheek,
     );
 
-    _paintEye(canvas, Offset(s * 0.39, s * 0.57), s);
-    _paintEye(canvas, Offset(s * 0.61, s * 0.57), s);
+    if (mood == MascotMood.cool) {
+      _paintGlasses(canvas, s);
+    } else {
+      _paintEye(canvas, Offset(s * 0.39, s * 0.57), s, right: false);
+      _paintEye(canvas, Offset(s * 0.61, s * 0.57), s, right: true);
+    }
     _paintMouth(canvas, Offset(s * 0.5, s * 0.72), s);
 
     canvas.restore();
@@ -253,11 +257,79 @@ class _MascotPainter extends CustomPainter {
       ? const Color(0xFFF2F2F7)
       : const Color(0xFF1C1C1E);
 
-  void _paintEye(Canvas canvas, Offset c, double s) {
-    final openness = mood == MascotMood.excited ? 1.0 : 1 - blink;
+  void _paintGlasses(Canvas canvas, double s) {
+    final lens = Paint()..color = const Color(0xFF0B0B0D);
+    for (final cx in [s * 0.39, s * 0.61]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(cx, s * 0.57),
+            width: s * 0.17,
+            height: s * 0.11,
+          ),
+          Radius.circular(s * 0.035),
+        ),
+        lens,
+      );
+    }
+    canvas.drawLine(
+      Offset(s * 0.47, s * 0.555),
+      Offset(s * 0.53, s * 0.555),
+      Paint()
+        ..color = const Color(0xFF0B0B0D)
+        ..strokeWidth = s * 0.02
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(s * 0.35, s * 0.545),
+          width: s * 0.045,
+          height: s * 0.018,
+        ),
+        Radius.circular(s * 0.01),
+      ),
+      Paint()..color = const Color(0x99FFFFFF),
+    );
+  }
+
+  void _paintHeart(Canvas canvas, Offset c, double size) {
+    final path = Path();
+    for (var i = 0; i <= 64; i++) {
+      final t = 2 * math.pi * i / 64;
+      final x = 16 * math.pow(math.sin(t), 3);
+      final y =
+          13 * math.cos(t) -
+          5 * math.cos(2 * t) -
+          2 * math.cos(3 * t) -
+          math.cos(4 * t);
+      final p = Offset(c.dx + x * size / 34, c.dy - y * size / 34);
+      if (i == 0) {
+        path.moveTo(p.dx, p.dy);
+      } else {
+        path.lineTo(p.dx, p.dy);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = const Color(0xFFFF2D55));
+    canvas.drawCircle(
+      Offset(c.dx - size * 0.18, c.dy - size * 0.12),
+      size * 0.07,
+      Paint()..color = const Color(0xCCFFFFFF),
+    );
+  }
+
+  void _paintEye(Canvas canvas, Offset c, double s, {required bool right}) {
+    if (mood == MascotMood.love) {
+      _paintHeart(canvas, c, s * 0.15);
+      return;
+    }
+    final closed =
+        mood == MascotMood.excited || (mood == MascotMood.wink && right);
+    final openness = closed ? 1.0 : 1 - blink;
     final w = s * 0.13;
     final h = s * 0.15 * openness.clamp(0.08, 1.0);
-    if (mood == MascotMood.excited) {
+    if (closed) {
       final p = Paint()
         ..color = _ink
         ..style = PaintingStyle.stroke
@@ -313,7 +385,7 @@ class _MascotPainter extends CustomPainter {
       ..strokeWidth = s * 0.03
       ..strokeCap = StrokeCap.round;
     switch (mood) {
-      case MascotMood.happy:
+      case MascotMood.happy || MascotMood.wink || MascotMood.love:
         final path = Path()
           ..moveTo(c.dx - s * 0.06, c.dy)
           ..quadraticBezierTo(c.dx, c.dy + s * 0.06, c.dx + s * 0.06, c.dy);
@@ -343,6 +415,16 @@ class _MascotPainter extends CustomPainter {
           s * 0.025,
           Paint()..color = _ink,
         );
+      case MascotMood.cool:
+        final path = Path()
+          ..moveTo(c.dx - s * 0.04, c.dy + s * 0.01)
+          ..quadraticBezierTo(
+            c.dx + s * 0.02,
+            c.dy + s * 0.05,
+            c.dx + s * 0.07,
+            c.dy - s * 0.01,
+          );
+        canvas.drawPath(path, stroke);
       case MascotMood.sad:
         final path = Path()
           ..moveTo(c.dx - s * 0.05, c.dy + s * 0.035)

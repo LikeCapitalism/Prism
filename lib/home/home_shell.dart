@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:matrix/encryption.dart';
+import 'package:matrix/matrix.dart';
 
 import '../chats/chat_list.dart';
 import '../room/room_screen.dart';
 import '../services/push_service.dart';
+import '../services/uia_handler.dart';
 import '../settings/settings_screen.dart';
 import '../settings/verification_screen.dart';
 import '../state/app_state.dart';
@@ -22,6 +24,7 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   StreamSubscription<KeyVerification>? _verifications;
+  StreamSubscription<UiaRequest>? _uia;
 
   @override
   void initState() {
@@ -35,12 +38,18 @@ class _HomeShellState extends State<HomeShell> {
       ) {
         if (mounted) VerificationScreen.open(context, request);
       });
+      _uia = state.client.onUiaRequest.stream.listen((request) {
+        final navigatorContext = state.navigatorKey.currentContext;
+        if (navigatorContext == null || !navigatorContext.mounted) return;
+        UiaHandler.handle(navigatorContext, state.client, request);
+      });
     });
   }
 
   @override
   void dispose() {
     _verifications?.cancel();
+    _uia?.cancel();
     super.dispose();
   }
 

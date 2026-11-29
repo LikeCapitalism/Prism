@@ -14,6 +14,7 @@ import '../widgets/qr.dart';
 import '../services/push_service.dart';
 import '../services/app_lock.dart';
 import 'admin_screen.dart';
+import 'recovery.dart';
 import 'sessions_screen.dart';
 import 'verification_screen.dart';
 
@@ -30,6 +31,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late Future<Profile> _profile;
   bool _uploadingAvatar = false;
   late Future<bool> _needsUnlock;
+  late Future<bool> _needsSetup;
 
   @override
   void initState() {
@@ -37,8 +39,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final client = PrismScope.read(context).client;
     _profile = client.fetchOwnProfile();
     _needsUnlock = _checkUnlock(client);
+    _needsSetup = _checkSetup(client);
     AppLock.available().then((kind) {
       if (mounted) setState(() => _biometric = kind);
+    });
+  }
+
+  Future<bool> _checkSetup(Client client) async {
+    if (!client.encryptionEnabled) return false;
+    try {
+      final state = await client.getCryptoIdentityState();
+      return !state.initialized;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _setupRecovery() async {
+    final client = PrismScope.read(context).client;
+    final done = await setUpRecovery(context, client);
+    if (!mounted || !done) return;
+    setState(() {
+      _needsSetup = _checkSetup(client);
+      _needsUnlock = _checkUnlock(client);
     });
   }
 
@@ -670,6 +693,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         trailing: const CupertinoListTileChevron(),
                         onTap: _verifyThisDevice,
                       ),
+                    FutureBuilder<bool>(
+                      future: _needsSetup,
+                      builder: (context, setup) => setup.data == true
+                          ? CupertinoListTile(
+                              leading: const _TileIcon(
+                                icon: CupertinoIcons.cloud_upload_fill,
+                                color: Color(0xFFFF9500),
+                              ),
+                              title: const Text('Set Up Recovery'),
+                              subtitle: const Text(
+                                'Back up your encryption keys',
+                              ),
+                              trailing: const CupertinoListTileChevron(),
+                              onTap: _setupRecovery,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                     if (needsUnlock)
                       CupertinoListTile(
                         leading: const _TileIcon(

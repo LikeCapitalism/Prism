@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/call_service.dart';
 import '../services/notification_service.dart';
 import '../theme/palette.dart';
 
@@ -22,6 +23,19 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   final SharedPreferences prefs;
   final Future<Client> Function(String name)? createClient;
+
+  final navigatorKey = GlobalKey<NavigatorState>();
+  CallService? _calls;
+
+  CallService? get calls => _calls;
+
+  set calls(CallService? service) {
+    _calls = service;
+    if (service == null) return;
+    for (final c in clients) {
+      service.attach(c);
+    }
+  }
 
   final List<Client> clients = [];
   final Map<Client, String> _names = {};
@@ -58,6 +72,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
     });
     notifications?.attach(c);
+    _calls?.attach(c);
   }
 
   void addRestored(Client c, String name) => _add(c, name);
@@ -108,6 +123,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     clients.removeAt(index);
     _names.remove(c);
     notifications?.detach(c);
+    _calls?.detach(c);
     if (_active >= clients.length || _active == index) {
       final next = clients.indexWhere((x) => x.isLogged());
       _active = next < 0 ? 0 : next;

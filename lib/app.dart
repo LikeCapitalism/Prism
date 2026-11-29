@@ -20,6 +20,7 @@ class PrismApp extends StatelessWidget {
         builder: (context, _) => CupertinoApp(
           title: 'Prism',
           debugShowCheckedModeBanner: false,
+          navigatorKey: state.navigatorKey,
           theme: CupertinoThemeData(
             primaryColor: state.accent.color,
             primaryContrastingColor: state.accent.on,

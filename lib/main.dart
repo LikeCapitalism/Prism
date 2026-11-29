@@ -4,6 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'services/call_service.dart';
 import 'services/matrix_bootstrap.dart';
 import 'services/notification_service.dart';
 import 'services/push_service.dart';
@@ -36,6 +37,7 @@ Future<void> main(List<String> args) async {
   final notifications = NotificationService(state);
   state.notifications = notifications;
   await notifications.start();
+  state.calls = CallService(state);
   await PushService.init(state: state);
   runApp(PrismApp(state: state));
 }

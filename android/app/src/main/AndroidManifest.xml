@@ -39,7 +39,7 @@
         <activity-alias
             android:name=".Icon_blue_cool"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_blue_cool"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -50,7 +50,7 @@
         <activity-alias
             android:name=".Icon_blue_excited"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_blue_excited"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -61,7 +61,7 @@
         <activity-alias
             android:name=".Icon_blue_happy"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_blue_happy"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -72,7 +72,7 @@
         <activity-alias
             android:name=".Icon_blue_love"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_blue_love"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -83,7 +83,7 @@
         <activity-alias
             android:name=".Icon_blue_wink"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_blue_wink"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -94,7 +94,7 @@
         <activity-alias
             android:name=".Icon_green_cool"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_green_cool"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -105,7 +105,7 @@
         <activity-alias
             android:name=".Icon_green_excited"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_green_excited"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -116,7 +116,7 @@
         <activity-alias
             android:name=".Icon_green_happy"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_green_happy"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -127,7 +127,7 @@
         <activity-alias
             android:name=".Icon_green_love"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_green_love"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -138,7 +138,7 @@
         <activity-alias
             android:name=".Icon_green_wink"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_green_wink"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -149,7 +149,7 @@
         <activity-alias
             android:name=".Icon_indigo_cool"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_indigo_cool"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -160,7 +160,7 @@
         <activity-alias
             android:name=".Icon_indigo_excited"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_indigo_excited"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -171,7 +171,7 @@
         <activity-alias
             android:name=".Icon_indigo_happy"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_indigo_happy"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -182,7 +182,7 @@
         <activity-alias
             android:name=".Icon_indigo_love"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_indigo_love"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -193,7 +193,7 @@
         <activity-alias
             android:name=".Icon_indigo_wink"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_indigo_wink"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -204,7 +204,7 @@
         <activity-alias
             android:name=".Icon_mono_cool"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_mono_cool"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -215,7 +215,7 @@
         <activity-alias
             android:name=".Icon_mono_excited"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_mono_excited"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -226,7 +226,7 @@
         <activity-alias
             android:name=".Icon_mono_love"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_mono_love"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -237,7 +237,7 @@
         <activity-alias
             android:name=".Icon_mono_wink"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_mono_wink"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -248,7 +248,7 @@
         <activity-alias
             android:name=".Icon_orange_cool"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_orange_cool"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -259,7 +259,7 @@
         <activity-alias
             android:name=".Icon_orange_excited"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_orange_excited"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -270,7 +270,7 @@
         <activity-alias
             android:name=".Icon_orange_happy"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_orange_happy"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -281,7 +281,7 @@
         <activity-alias
             android:name=".Icon_orange_love"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_orange_love"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -292,7 +292,7 @@
         <activity-alias
             android:name=".Icon_orange_wink"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_orange_wink"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -303,7 +303,7 @@
         <activity-alias
             android:name=".Icon_pink_cool"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_pink_cool"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -314,7 +314,7 @@
         <activity-alias
             android:name=".Icon_pink_excited"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_pink_excited"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -325,7 +325,7 @@
         <activity-alias
             android:name=".Icon_pink_happy"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_pink_happy"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -336,7 +336,7 @@
         <activity-alias
             android:name=".Icon_pink_love"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_pink_love"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -347,7 +347,7 @@
         <activity-alias
             android:name=".Icon_pink_wink"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_pink_wink"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -358,7 +358,7 @@
         <activity-alias
             android:name=".Icon_purple_cool"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_purple_cool"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -369,7 +369,7 @@
         <activity-alias
             android:name=".Icon_purple_excited"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_purple_excited"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -380,7 +380,7 @@
         <activity-alias
             android:name=".Icon_purple_happy"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_purple_happy"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -391,7 +391,7 @@
         <activity-alias
             android:name=".Icon_purple_love"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_purple_love"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -402,7 +402,7 @@
         <activity-alias
             android:name=".Icon_purple_wink"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_purple_wink"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -413,7 +413,7 @@
         <activity-alias
             android:name=".Icon_red_cool"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_red_cool"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -424,7 +424,7 @@
         <activity-alias
             android:name=".Icon_red_excited"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_red_excited"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -435,7 +435,7 @@
         <activity-alias
             android:name=".Icon_red_happy"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_red_happy"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -446,7 +446,7 @@
         <activity-alias
             android:name=".Icon_red_love"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_red_love"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -457,7 +457,7 @@
         <activity-alias
             android:name=".Icon_red_wink"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_red_wink"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -468,7 +468,7 @@
         <activity-alias
             android:name=".Icon_teal_cool"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_teal_cool"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -479,7 +479,7 @@
         <activity-alias
             android:name=".Icon_teal_excited"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_teal_excited"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -490,7 +490,7 @@
         <activity-alias
             android:name=".Icon_teal_happy"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_teal_happy"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -501,7 +501,7 @@
         <activity-alias
             android:name=".Icon_teal_love"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_teal_love"
             android:enabled="false"
             android:exported="true">
             <intent-filter>
@@ -512,7 +512,7 @@
         <activity-alias
             android:name=".Icon_teal_wink"
             android:targetActivity=".MainActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_teal_wink"
             android:enabled="false"
             android:exported="true">
             <intent-filter>

@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../utils/format.dart';
+import 'verification_screen.dart';
 
 class SessionsScreen extends StatefulWidget {
   const SessionsScreen({super.key});
@@ -96,6 +97,17 @@ class _SessionsScreenState extends State<SessionsScreen> {
     final ip = device.lastSeenIp;
     if (ip != null && ip.isNotEmpty) parts.add(ip);
     return parts.join(' · ');
+  }
+
+  Future<void> _verify(Device device) async {
+    final keys =
+        _client.userDeviceKeys[_client.userID]?.deviceKeys[device.deviceId];
+    if (keys == null) return;
+    await _guard(() async {
+      final request = await keys.startVerification();
+      if (mounted) await VerificationScreen.open(context, request);
+      if (mounted) setState(() {});
+    });
   }
 
   Future<void> _rename(Device device) async {
@@ -354,6 +366,14 @@ class _SessionsScreenState extends State<SessionsScreen> {
         title: Text(_name(device)),
         message: Text('${device.deviceId} · ${_subtitle(device)}'),
         actions: [
+          if (_verified(device) == false)
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(sheet);
+                _verify(device);
+              },
+              child: const Text('Verify'),
+            ),
           CupertinoActionSheetAction(
             onPressed: () {
               Navigator.pop(sheet);

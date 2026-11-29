@@ -12,6 +12,7 @@ import '../theme/palette.dart';
 import '../widgets/avatar.dart';
 import '../widgets/qr.dart';
 import 'sessions_screen.dart';
+import 'verification_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, this.embedded = false});
@@ -172,6 +173,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'displayname': name.trim(),
     });
     _reloadProfile();
+  }
+
+  bool get _ownDeviceUnverified {
+    final client = PrismScope.read(context).client;
+    final keys = client.userDeviceKeys[client.userID];
+    if (keys == null || !client.encryptionEnabled) return false;
+    if (keys.deviceKeys.length < 2) return false;
+    return keys.deviceKeys[client.deviceID]?.verified == false;
+  }
+
+  Future<void> _verifyThisDevice() async {
+    final client = PrismScope.read(context).client;
+    final keys = client.userDeviceKeys[client.userID];
+    if (keys == null) return;
+    try {
+      final request = await keys.startVerification();
+      if (mounted) await VerificationScreen.open(context, request);
+      if (mounted) setState(() {});
+    } catch (_) {
+      _notice(
+        'Couldn’t start verification',
+        'Make sure another of your devices is online.',
+      );
+    }
   }
 
   Future<void> _unlock() async {
@@ -501,6 +526,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             : 'Unavailable',
                       ),
                     ),
+                    if (_ownDeviceUnverified)
+                      CupertinoListTile(
+                        leading: const _TileIcon(
+                          icon: CupertinoIcons.checkmark_shield_fill,
+                          color: Color(0xFF007AFF),
+                        ),
+                        title: const Text('Verify This Device'),
+                        trailing: const CupertinoListTileChevron(),
+                        onTap: _verifyThisDevice,
+                      ),
                     if (needsUnlock)
                       CupertinoListTile(
                         leading: const _TileIcon(

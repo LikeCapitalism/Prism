@@ -9,6 +9,7 @@ import '../widgets/avatar.dart';
 import 'forward_sheet.dart';
 import 'link_preview.dart';
 import 'poll.dart';
+import 'voice.dart';
 import 'rich_text.dart';
 
 const quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
@@ -600,6 +601,9 @@ class _TextContent extends StatelessWidget {
     );
 
     final type = event.messageType;
+    if (type == MessageTypes.Audio) {
+      return AudioMessage(event: event, color: color);
+    }
     if (type == MessageTypes.File ||
         type == MessageTypes.Audio ||
         type == MessageTypes.Video) {

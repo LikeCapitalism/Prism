@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vod;
+import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -48,6 +49,10 @@ abstract final class MatrixBootstrap {
               vodozemacInit: () => vod.init(),
             )
           : NativeImplementations.dummy,
+      verificationMethods: {
+        KeyVerificationMethod.emoji,
+        KeyVerificationMethod.numbers,
+      },
       supportedLoginTypes: {
         AuthenticationTypes.password,
         AuthenticationTypes.sso,

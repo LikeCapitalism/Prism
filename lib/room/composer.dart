@@ -11,6 +11,8 @@ import 'package:pasteboard/pasteboard.dart';
 import '../state/app_state.dart';
 import '../utils/format.dart';
 import '../widgets/avatar.dart';
+import '../onboarding/confetti.dart';
+import '../widgets/prism_mascot.dart';
 import 'attachments.dart';
 import 'poll.dart';
 import 'voice.dart';
@@ -214,9 +216,55 @@ class _ComposerState extends State<Composer> {
     }
     widget.onDismissContext();
     _controller.clear();
+    if (PrismScope.read(context).takeFirstMessage()) _celebrate();
     _stopTyping();
     setState(() {});
     _focus.requestFocus();
+  }
+
+  void _celebrate() {
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final accent = PrismScope.read(context).accent.color;
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (context) => IgnorePointer(
+        child: Stack(
+          children: [
+            const Positioned.fill(child: ConfettiBurst()),
+            Center(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 500),
+                curve: Curves.easeOutBack,
+                builder: (context, t, child) =>
+                    Transform.scale(scale: t, child: child),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PrismMascot(
+                      color: accent,
+                      size: 120,
+                      mood: MascotMood.excited,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'First message sent!',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: CupertinoColors.label.resolveFrom(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    overlay.insert(entry);
+    Future<void>.delayed(const Duration(milliseconds: 2600), entry.remove);
   }
 
   Future<void> _attach() async {

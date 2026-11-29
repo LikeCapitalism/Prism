@@ -11,6 +11,7 @@ import 'composer.dart';
 import 'attachments.dart';
 import 'message_bubble.dart';
 import 'room_search.dart';
+import 'thread_screen.dart';
 import 'pinned_bar.dart';
 import 'room_details.dart';
 
@@ -216,7 +217,18 @@ class _RoomScreenState extends State<RoomScreen> {
 
   bool _isBubble(Event e) =>
       _bubbleTypes.contains(e.type) &&
-      e.relationshipType != RelationshipTypes.edit;
+      e.relationshipType != RelationshipTypes.edit &&
+      e.relationshipType != RelationshipTypes.thread;
+
+  void _openThread(Event root) {
+    final room = _room;
+    if (room == null) return;
+    Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => ThreadScreen(room: room, root: root),
+      ),
+    );
+  }
 
   bool _isNotice(Event e) {
     if (!_noticeTypes.contains(e.type)) return false;
@@ -459,6 +471,7 @@ class _RoomScreenState extends State<RoomScreen> {
                                 onReply: _reply,
                                 onEdit: _edit,
                                 onReact: _toggleReaction,
+                                onThread: _openThread,
                               )
                             : _SystemNote(event: event);
                         if (!header) return child;

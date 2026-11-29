@@ -291,6 +291,34 @@ class _RoomScreenState extends State<RoomScreen> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (room.isDirectChat &&
+                room.membership == Membership.join &&
+                PrismScope.of(context).calls != null) ...[
+              CupertinoButton(
+                padding: const EdgeInsets.only(right: 12),
+                minimumSize: const Size(28, 28),
+                onPressed: () =>
+                    PrismScope.read(context).calls!
+                        .start(room, CallType.kVoice),
+                child: Icon(
+                  CupertinoIcons.phone,
+                  color: accent,
+                  semanticLabel: 'Voice call',
+                ),
+              ),
+              CupertinoButton(
+                padding: const EdgeInsets.only(right: 12),
+                minimumSize: const Size(28, 28),
+                onPressed: () =>
+                    PrismScope.read(context).calls!
+                        .start(room, CallType.kVideo),
+                child: Icon(
+                  CupertinoIcons.video_camera,
+                  color: accent,
+                  semanticLabel: 'Video call',
+                ),
+              ),
+            ],
             CupertinoButton(
               padding: const EdgeInsets.only(right: 12),
               minimumSize: const Size(28, 28),

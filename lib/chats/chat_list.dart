@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:matrix/matrix.dart';
 
@@ -27,11 +29,53 @@ class ChatList extends StatefulWidget {
 class _ChatListState extends State<ChatList> {
   final _search = TextEditingController();
   String _query = '';
+  Timer? _messageDebounce;
+  List<Event> _messageHits = const [];
+  bool _searchingMessages = false;
 
   @override
   void dispose() {
+    _messageDebounce?.cancel();
     _search.dispose();
     super.dispose();
+  }
+
+  void _onQuery(String value) {
+    setState(() => _query = value.trim().toLowerCase());
+    _messageDebounce?.cancel();
+    if (_query.length < 3) {
+      setState(() => _messageHits = const []);
+      return;
+    }
+    _messageDebounce = Timer(
+      const Duration(milliseconds: 450),
+      () => _searchMessages(_query),
+    );
+  }
+
+  Future<void> _searchMessages(String term) async {
+    final client = PrismScope.read(context).client;
+    setState(() => _searchingMessages = true);
+    try {
+      final response = await client.search(
+        Categories(roomEvents: RoomEventsCriteria(searchTerm: term)),
+      );
+      if (!mounted || term != _query) return;
+      final hits = <Event>[];
+      for (final result
+          in response.searchCategories.roomEvents?.results ?? const []) {
+        final raw = result.result;
+        if (raw == null) continue;
+        final room = client.getRoomById(raw.roomId ?? '');
+        if (room == null) continue;
+        hits.add(Event.fromMatrixEvent(raw, room));
+      }
+      setState(() => _messageHits = hits.take(20).toList());
+    } catch (_) {
+      if (mounted) setState(() => _messageHits = const []);
+    } finally {
+      if (mounted) setState(() => _searchingMessages = false);
+    }
   }
 
   void _newChat() => NewChatSheet.show(context, onOpen: widget.onOpenRoom);
@@ -133,8 +177,7 @@ class _ChatListState extends State<ChatList> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                   child: CupertinoSearchTextField(
                     controller: _search,
-                    onChanged: (v) =>
-                        setState(() => _query = v.trim().toLowerCase()),
+                    onChanged: _onQuery,
                   ),
                 ),
               ),
@@ -143,7 +186,9 @@ class _ChatListState extends State<ChatList> {
                   hasScrollBody: false,
                   child: Center(child: _Connecting()),
                 )
-              else if (rooms.isEmpty)
+              else if (rooms.isEmpty &&
+                  _messageHits.isEmpty &&
+                  !_searchingMessages)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: _EmptyChats(
@@ -179,6 +224,48 @@ class _ChatListState extends State<ChatList> {
                     );
                   },
                 ),
+                if (_query.length >= 3 &&
+                    (_messageHits.isNotEmpty || _searchingMessages)) ...[
+                  const _SectionHeader('Messages'),
+                  if (_searchingMessages && _messageHits.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(12),
+                        child: CupertinoActivityIndicator(),
+                      ),
+                    ),
+                  SliverList.builder(
+                    itemCount: _messageHits.length,
+                    itemBuilder: (context, i) {
+                      final hit = _messageHits[i];
+                      final sender = hit.senderFromMemoryOrFallback;
+                      return CupertinoListTile(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        leadingSize: 36,
+                        leading: PrismAvatar(
+                          name: sender.calcDisplayname(),
+                          mxc: sender.avatarUrl,
+                          client: hit.room.client,
+                          size: 36,
+                        ),
+                        title: Text(
+                          hit.room.getLocalizedDisplayname(PrismFormat.i18n),
+                        ),
+                        subtitle: Text(
+                          '${sender.calcDisplayname()}: ${PrismFormat.snippet(hit)}',
+                          maxLines: 2,
+                        ),
+                        additionalInfo: Text(
+                          PrismFormat.listTime(hit.originServerTs),
+                        ),
+                        onTap: () => widget.onOpenRoom(hit.room.id),
+                      );
+                    },
+                  ),
+                ],
                 const SliverToBoxAdapter(child: SizedBox(height: 32)),
               ],
             ],

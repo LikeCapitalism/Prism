@@ -21,13 +21,55 @@ class HomeShell extends StatelessWidget {
   }
 }
 
-class _CompactHome extends StatelessWidget {
+class _CompactHome extends StatefulWidget {
   const _CompactHome();
+
+  @override
+  State<_CompactHome> createState() => _CompactHomeState();
+}
+
+class _CompactHomeState extends State<_CompactHome> {
+  final _tabs = CupertinoTabController();
+  final _chatsNavigator = GlobalKey<NavigatorState>();
+  AppState? _state;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final state = PrismScope.read(context);
+    if (!identical(state, _state)) {
+      _state?.roomRequest.removeListener(_onRequest);
+      _state = state..roomRequest.addListener(_onRequest);
+    }
+  }
+
+  @override
+  void dispose() {
+    _state?.roomRequest.removeListener(_onRequest);
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  void _onRequest() {
+    final id = _state?.roomRequest.value;
+    if (id == null) return;
+    Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+    _tabs.index = 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final navigator = _chatsNavigator.currentState;
+      if (navigator == null) return;
+      navigator.popUntil((r) => r.isFirst);
+      navigator.push(
+        CupertinoPageRoute<void>(builder: (_) => RoomScreen(roomId: id)),
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final accent = PrismScope.of(context).accent.color;
     return CupertinoTabScaffold(
+      controller: _tabs,
       tabBar: CupertinoTabBar(
         activeColor: accent,
         items: const [
@@ -44,6 +86,7 @@ class _CompactHome extends StatelessWidget {
         ],
       ),
       tabBuilder: (context, index) => CupertinoTabView(
+        navigatorKey: index == 0 ? _chatsNavigator : null,
         builder: (context) => index == 0
             ? ChatList(
                 onOpenRoom: (roomId) => Navigator.of(context).push(
@@ -68,6 +111,33 @@ class _WideHome extends StatefulWidget {
 class _WideHomeState extends State<_WideHome> {
   String? _roomId;
   bool _settings = false;
+  AppState? _state;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final state = PrismScope.read(context);
+    if (!identical(state, _state)) {
+      _state?.roomRequest.removeListener(_onRequest);
+      _state = state..roomRequest.addListener(_onRequest);
+    }
+  }
+
+  @override
+  void dispose() {
+    _state?.roomRequest.removeListener(_onRequest);
+    super.dispose();
+  }
+
+  void _onRequest() {
+    final id = _state?.roomRequest.value;
+    if (id == null) return;
+    Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+    setState(() {
+      _roomId = id;
+      _settings = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

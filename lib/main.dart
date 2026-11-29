@@ -9,8 +9,23 @@ import 'state/app_state.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
-  final client = await MatrixBootstrap.createClient();
-  final state = AppState(client: client, prefs: prefs);
+  final names = AppState.savedAccounts(prefs);
+  final first = await MatrixBootstrap.createClient(names.first);
+  final state = AppState(
+    client: first,
+    prefs: prefs,
+    name: names.first,
+    createClient: MatrixBootstrap.createClient,
+  );
+  for (final name in names.skip(1)) {
+    final c = await MatrixBootstrap.createClient(name);
+    if (c.isLogged()) {
+      state.addRestored(c, name);
+    } else {
+      await c.dispose();
+    }
+  }
+  state.restoreActive();
   final notifications = NotificationService(state);
   state.notifications = notifications;
   await notifications.start();

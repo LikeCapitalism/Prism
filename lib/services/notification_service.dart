@@ -13,7 +13,7 @@ class NotificationService with WidgetsBindingObserver {
 
   final AppState state;
   final _plugin = FlutterLocalNotificationsPlugin();
-  StreamSubscription<Event>? _subscription;
+  final Map<Client, StreamSubscription<Event>> _subs = {};
   AppLifecycleState _lifecycle = AppLifecycleState.resumed;
   bool _ready = false;
 
@@ -54,19 +54,40 @@ class NotificationService with WidgetsBindingObserver {
       final launch = await _plugin.getNotificationAppLaunchDetails();
       final payload = launch?.notificationResponse?.payload;
       if (launch?.didNotificationLaunchApp == true && payload != null) {
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => state.openRoom(payload),
-        );
+        WidgetsBinding.instance.addPostFrameCallback((_) => _open(payload));
       }
     } catch (e) {
       Logs().w('Notifications unavailable', e);
     }
-    _subscription = state.client.onNotification.stream.listen(_handle);
+    for (final c in state.clients) {
+      attach(c);
+    }
+  }
+
+  void attach(Client c) {
+    if (_subs.containsKey(c)) return;
+    _subs[c] = c.onNotification.stream.listen((e) => _handle(c, e));
+  }
+
+  void detach(Client c) {
+    _subs.remove(c)?.cancel();
+  }
+
+  void _open(String payload) {
+    final split = payload.indexOf('|');
+    if (split < 0) {
+      state.openRoom(payload);
+      return;
+    }
+    state.openRoomFor(
+      payload.substring(0, split),
+      payload.substring(split + 1),
+    );
   }
 
   void _onTap(NotificationResponse response) {
     final payload = response.payload;
-    if (payload != null && payload.isNotEmpty) state.openRoom(payload);
+    if (payload != null && payload.isNotEmpty) _open(payload);
   }
 
   @override
@@ -119,13 +140,17 @@ class NotificationService with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  Future<void> _handle(Event event) async {
+  Future<void> _handle(Client client, Event event) async {
     if (!_ready || !state.notificationsEnabled) return;
     final room = event.room;
-    if (_foreground && state.activeRoomId == room.id) return;
+    if (_foreground &&
+        client == state.client &&
+        state.activeRoomId == room.id) {
+      return;
+    }
 
     var shown = event;
-    final encryption = state.client.encryption;
+    final encryption = client.encryption;
     if (shown.type == EventTypes.Encrypted && encryption != null) {
       try {
         shown = await encryption.decryptRoomEvent(shown);
@@ -143,7 +168,10 @@ class NotificationService with WidgetsBindingObserver {
       final text = shown.type == EventTypes.Encrypted
           ? 'New encrypted message'
           : PrismFormat.snippet(shown);
-      title = room.isDirectChat ? sender : roomName;
+      final base = room.isDirectChat ? sender : roomName;
+      title = state.signedInClients.length > 1
+          ? '$base · ${client.userID?.localpart ?? ''}'
+          : base;
       body = room.isDirectChat ? text : '$sender: $text';
     }
 
@@ -152,7 +180,7 @@ class NotificationService with WidgetsBindingObserver {
         id: _idFor(room.id),
         title: title,
         body: body,
-        payload: room.id,
+        payload: '${state.nameOf(client)}|${room.id}',
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             _channelId,
@@ -176,6 +204,9 @@ class NotificationService with WidgetsBindingObserver {
 
   Future<void> dispose() async {
     WidgetsBinding.instance.removeObserver(this);
-    await _subscription?.cancel();
+    for (final sub in _subs.values) {
+      await sub.cancel();
+    }
+    _subs.clear();
   }
 }

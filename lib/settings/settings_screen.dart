@@ -7,6 +7,7 @@ import '../services/matrix_bootstrap.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../widgets/avatar.dart';
+import 'sessions_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, this.embedded = false});
@@ -380,6 +381,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   title: const Text('This Device'),
                   additionalInfo: Text(client.deviceID ?? ''),
+                ),
+                CupertinoListTile(
+                  leading: const _TileIcon(
+                    icon: CupertinoIcons.rectangle_stack_person_crop_fill,
+                    color: Color(0xFF5856D6),
+                  ),
+                  title: const Text('Sessions'),
+                  trailing: const CupertinoListTileChevron(),
+                  onTap: () => Navigator.of(context).push(
+                    CupertinoPageRoute<void>(
+                      builder: (_) => const SessionsScreen(),
+                    ),
+                  ),
                 ),
               ],
             ),

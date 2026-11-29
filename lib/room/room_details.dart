@@ -10,6 +10,7 @@ import '../theme/palette.dart';
 import '../utils/format.dart';
 import '../widgets/avatar.dart';
 import 'invite_sheet.dart';
+import '../settings/verification_screen.dart';
 
 class RoomDetailsScreen extends StatefulWidget {
   const RoomDetailsScreen({super.key, required this.room});
@@ -284,6 +285,20 @@ class _RoomDetailsScreenState extends State<RoomDetailsScreen> {
         title: Text(user.calcDisplayname()),
         message: Text(user.id),
         actions: [
+          if (client.encryptionEnabled &&
+              client.userDeviceKeys[user.id] != null &&
+              joined)
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(sheet);
+                _run(() async {
+                  final request = await client.userDeviceKeys[user.id]!
+                      .startVerification();
+                  if (mounted) await VerificationScreen.open(context, request);
+                }, 'Couldn’t start verification');
+              },
+              child: const Text('Verify'),
+            ),
           CupertinoActionSheetAction(
             onPressed: () {
               Navigator.pop(sheet);

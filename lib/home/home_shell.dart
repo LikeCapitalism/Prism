@@ -6,15 +6,29 @@ import '../settings/settings_screen.dart';
 import '../state/app_state.dart';
 import '../widgets/prism_mascot.dart';
 
-class HomeShell extends StatelessWidget {
+class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
   static const wideBreakpoint = 840.0;
 
   @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PrismScope.read(context).notifications?.askOnce();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
-      builder: (context, constraints) => constraints.maxWidth >= wideBreakpoint
+      builder: (context, constraints) =>
+          constraints.maxWidth >= HomeShell.wideBreakpoint
           ? const _WideHome()
           : const _CompactHome(),
     );

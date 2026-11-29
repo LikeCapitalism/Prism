@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:matrix/matrix.dart';
-import 'package:unifiedpush/unifiedpush.dart';
+import 'package:unifiedpush_platform_interface/data/push_endpoint.dart';
+import 'package:unifiedpush_platform_interface/data/push_message.dart';
+import 'package:unifiedpush_platform_interface/unifiedpush_platform_interface.dart';
 
 import '../state/app_state.dart';
 import 'matrix_bootstrap.dart';
@@ -15,16 +17,18 @@ abstract final class PushService {
 
   static bool get supported => Platform.isAndroid;
 
+  static UnifiedPushPlatform get _push => UnifiedPushPlatform.instance;
+
   static Future<void> init({AppState? state}) async {
     if (!supported) return;
     _state = state;
-    await UnifiedPush.initialize(
+    await _push.initializeCallback(
       onNewEndpoint: _onNewEndpoint,
       onMessage: _onMessage,
       onRegistrationFailed: (_, _) {},
       onUnregistered: (_) {},
     );
-    distributor = await UnifiedPush.getDistributor();
+    distributor = await _push.getDistributor();
   }
 
   static Future<bool> registerAll() async {
@@ -32,20 +36,20 @@ abstract final class PushService {
     if (!supported || state == null || !state.notificationsEnabled) {
       return false;
     }
-    final found = await UnifiedPush.tryUseCurrentOrDefaultDistributor();
+    final found = await _push.tryUseCurrentOrDefaultDistributor();
     if (!found) return false;
-    distributor = await UnifiedPush.getDistributor();
+    distributor = await _push.getDistributor();
     for (final client in state.signedInClients) {
-      await UnifiedPush.register(instance: state.nameOf(client));
+      await _push.register(state.nameOf(client), const [], null, null);
     }
     return true;
   }
 
   static Future<List<String>> distributors() async =>
-      supported ? await UnifiedPush.getDistributors() : const [];
+      supported ? await _push.getDistributors(const []) : const [];
 
   static Future<void> useDistributor(String name) async {
-    await UnifiedPush.saveDistributor(name);
+    await _push.saveDistributor(name);
     distributor = name;
     await registerAll();
   }

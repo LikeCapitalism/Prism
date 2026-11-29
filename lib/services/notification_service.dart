@@ -202,6 +202,34 @@ class NotificationService with WidgetsBindingObserver {
     }
   }
 
+  Future<void> showMissedCall(CallSession session) async {
+    if (!_ready || !state.notificationsEnabled) return;
+    final room = session.room;
+    final name = room.getLocalizedDisplayname(PrismFormat.i18n);
+    try {
+      await _plugin.show(
+        id: _idFor('call-${room.id}'),
+        title: 'Missed call',
+        body: name,
+        payload: '${state.nameOf(room.client)}|${room.id}',
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            'calls',
+            'Calls',
+            channelDescription: 'Missed calls',
+            importance: Importance.high,
+            priority: Priority.high,
+            category: AndroidNotificationCategory.missedCall,
+          ),
+          iOS: DarwinNotificationDetails(threadIdentifier: room.id),
+          macOS: DarwinNotificationDetails(threadIdentifier: room.id),
+          linux: const LinuxNotificationDetails(),
+          windows: const WindowsNotificationDetails(),
+        ),
+      );
+    } catch (_) {}
+  }
+
   Future<void> dispose() async {
     WidgetsBinding.instance.removeObserver(this);
     for (final sub in _subs.values) {

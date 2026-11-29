@@ -632,10 +632,14 @@ class _TextContent extends StatelessWidget {
       return _iconLine(CupertinoIcons.trash, 'Message deleted', muted);
     }
     if (event.type == EventTypes.Encrypted) {
-      return _iconLine(
-        CupertinoIcons.lock_fill,
-        'Waiting for this message. It will appear once the keys arrive.',
-        muted,
+      _requestKeyOnce(event);
+      return GestureDetector(
+        onTap: () => _requestKeyOnce(event, again: true),
+        child: _iconLine(
+          CupertinoIcons.lock_fill,
+          'Waiting for the keys from your other devices. Tap to ask again.',
+          muted,
+        ),
       );
     }
 
@@ -698,6 +702,16 @@ class _TextContent extends StatelessWidget {
         LinkPreview(client: event.room.client, url: link, color: color),
       ],
     );
+  }
+
+  static final Set<String> _requested = {};
+
+  void _requestKeyOnce(Event event, {bool again = false}) {
+    if (!event.canRequestSessionKey) return;
+    final session = event.content.tryGet<String>('session_id');
+    if (session == null) return;
+    if (!_requested.add(session) && !again) return;
+    event.requestKey().catchError((_) {});
   }
 
   Widget _iconLine(

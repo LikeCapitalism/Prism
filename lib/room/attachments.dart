@@ -11,7 +11,11 @@ class PendingFile {
   final String? mimeType;
 }
 
-Future<void> sendFile(Room room, PendingFile file) async {
+Future<void> sendFile(
+  Room room,
+  PendingFile file, {
+  String? threadRootEventId,
+}) async {
   final matrixFile = MatrixFile.fromMimeType(
     bytes: file.bytes,
     name: file.name,
@@ -24,9 +28,13 @@ Future<void> sendFile(Room room, PendingFile file) async {
       mimeType: matrixFile.mimeType,
       nativeImplementations: room.client.nativeImplementations,
     );
-    await room.sendFileEvent(image, shrinkImageMaxDimension: 1600);
+    await room.sendFileEvent(
+      image,
+      shrinkImageMaxDimension: 1600,
+      threadRootEventId: threadRootEventId,
+    );
   } else {
-    await room.sendFileEvent(matrixFile);
+    await room.sendFileEvent(matrixFile, threadRootEventId: threadRootEventId);
   }
 }
 
@@ -47,8 +55,9 @@ bool _isImage(PendingFile f) {
 Future<void> confirmAndSend(
   BuildContext context,
   Room room,
-  List<PendingFile> files,
-) async {
+  List<PendingFile> files, {
+  String? threadRootEventId,
+}) async {
   if (files.isEmpty) return;
   final preview = files.where(_isImage).firstOrNull;
   final name = room.getLocalizedDisplayname();
@@ -87,6 +96,6 @@ Future<void> confirmAndSend(
   );
   if (confirmed != true) return;
   for (final file in files) {
-    await sendFile(room, file);
+    await sendFile(room, file, threadRootEventId: threadRootEventId);
   }
 }

@@ -22,6 +22,7 @@ class Composer extends StatefulWidget {
     this.replyTo,
     this.editing,
     this.editingText,
+    this.threadRootEventId,
     required this.onDismissContext,
   });
 
@@ -29,6 +30,7 @@ class Composer extends StatefulWidget {
   final Event? replyTo;
   final Event? editing;
   final String? editingText;
+  final String? threadRootEventId;
   final VoidCallback onDismissContext;
 
   @override
@@ -204,7 +206,11 @@ class _ComposerState extends State<Composer> {
     if (editing != null) {
       widget.room.sendTextEvent(text, editEventId: editing.eventId);
     } else {
-      widget.room.sendTextEvent(text, inReplyTo: widget.replyTo);
+      widget.room.sendTextEvent(
+        text,
+        inReplyTo: widget.replyTo,
+        threadRootEventId: widget.threadRootEventId,
+      );
     }
     widget.onDismissContext();
     _controller.clear();
@@ -223,6 +229,7 @@ class _ComposerState extends State<Composer> {
         name: file.name,
         mimeType: file.mimeType,
       ),
+      threadRootEventId: widget.threadRootEventId,
     );
   }
 
@@ -235,7 +242,7 @@ class _ComposerState extends State<Composer> {
         name: 'Pasted image.png',
         mimeType: 'image/png',
       ),
-    ]);
+    ], threadRootEventId: widget.threadRootEventId);
   }
 
   @override
@@ -289,6 +296,7 @@ class _ComposerState extends State<Composer> {
                     _recording
                         ? VoiceRecorderBar(
                             room: widget.room,
+                            threadRootEventId: widget.threadRootEventId,
                             onClose: () => setState(() => _recording = false),
                           )
                         : _inputRow(context, accent, hasText),

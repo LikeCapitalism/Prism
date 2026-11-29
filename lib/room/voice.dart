@@ -15,10 +15,12 @@ class VoiceRecorderBar extends StatefulWidget {
     super.key,
     required this.room,
     required this.onClose,
+    this.threadRootEventId,
   });
 
   final Room room;
   final VoidCallback onClose;
+  final String? threadRootEventId;
 
   @override
   State<VoiceRecorderBar> createState() => _VoiceRecorderBarState();
@@ -140,6 +142,7 @@ class _VoiceRecorderBarState extends State<VoiceRecorderBar> {
       widget.onClose();
       await widget.room.sendFileEvent(
         file,
+        threadRootEventId: widget.threadRootEventId,
         extraContent: {
           'info': {'duration': duration, 'mimetype': _mime},
           'org.matrix.msc1767.audio': {

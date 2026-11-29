@@ -25,7 +25,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   final Set<String> _intents = {};
   String? _experience;
   bool _customServer = false;
-  String _preset = 'unredacted.org';
+  String _preset = AppState.defaultServer;
   final _serverController = TextEditingController();
 
   @override
@@ -425,17 +425,17 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   List<Widget> _serverOptions(PrismAccent accent) {
     return [
       OptionCard(
-        title: 'unredacted.org',
-        subtitle: 'Free, privacy-focused. Sign up right here in Prism',
+        title: AppState.defaultServer,
+        subtitle: 'Prism’s own server. Sign up right here in the app',
         leading: OptionGlyph(
           icon: CupertinoIcons.lock_shield_fill,
           color: accent.color,
         ),
         trailing: _Pill(label: 'Recommended', color: accent.color),
-        selected: !_customServer && _preset == 'unredacted.org',
+        selected: !_customServer && _preset == AppState.defaultServer,
         onTap: () => setState(() {
           _customServer = false;
-          _preset = 'unredacted.org';
+          _preset = AppState.defaultServer;
         }),
       ),
       const SizedBox(height: 12),

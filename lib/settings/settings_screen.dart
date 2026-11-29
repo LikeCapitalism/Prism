@@ -398,6 +398,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           SliverToBoxAdapter(
             child: CupertinoListSection.insetGrouped(
+              header: const Text('ACCOUNTS'),
+              children: [
+                for (final account in state.signedInClients)
+                  CupertinoListTile(
+                    leadingSize: 32,
+                    leading: PrismAvatar(
+                      name: account.userID?.localpart ?? '?',
+                      client: account,
+                      size: 32,
+                    ),
+                    title: Text(account.userID ?? ''),
+                    trailing: identical(account, client)
+                        ? Icon(
+                            CupertinoIcons.checkmark_alt,
+                            color: accent.color,
+                          )
+                        : null,
+                    onTap: identical(account, client)
+                        ? null
+                        : () => state.switchTo(account),
+                  ),
+                CupertinoListTile(
+                  leading: Icon(
+                    CupertinoIcons.person_crop_circle_badge_plus,
+                    color: accent.color,
+                  ),
+                  title: Text(
+                    'Add Account',
+                    style: TextStyle(color: accent.color),
+                  ),
+                  onTap: state.addAccount,
+                ),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: CupertinoListSection.insetGrouped(
               header: const Text('APPEARANCE'),
               children: [
                 CupertinoListTile(

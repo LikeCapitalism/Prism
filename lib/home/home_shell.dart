@@ -5,6 +5,7 @@ import 'package:matrix/encryption.dart';
 
 import '../chats/chat_list.dart';
 import '../room/room_screen.dart';
+import '../services/push_service.dart';
 import '../settings/settings_screen.dart';
 import '../settings/verification_screen.dart';
 import '../state/app_state.dart';
@@ -28,7 +29,7 @@ class _HomeShellState extends State<HomeShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final state = PrismScope.read(context);
-      state.notifications?.askOnce();
+      state.notifications?.askOnce().then((_) => PushService.registerAll());
       _verifications = state.client.onKeyVerificationRequest.stream.listen((
         request,
       ) {

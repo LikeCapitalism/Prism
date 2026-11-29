@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../widgets/avatar.dart';
 import '../widgets/qr.dart';
+import '../services/push_service.dart';
 import 'admin_screen.dart';
 import 'sessions_screen.dart';
 import 'verification_screen.dart';
@@ -198,6 +199,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
         'Make sure another of your devices is online.',
       );
     }
+  }
+
+  Future<void> _choosePushApp() async {
+    final apps = await PushService.distributors();
+    if (!mounted) return;
+    if (apps.isEmpty) {
+      _notice(
+        'Install a push app',
+        'Install ntfy from F-Droid or Google Play, then come back here. It delivers Prism notifications while the app is closed.',
+      );
+      return;
+    }
+    final picked = await showCupertinoModalPopup<String>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        title: const Text('Deliver notifications with'),
+        actions: [
+          for (final app in apps)
+            CupertinoActionSheetAction(
+              onPressed: () => Navigator.pop(sheet, app),
+              child: Text(app),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(sheet),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+    if (picked == null) return;
+    await PushService.useDistributor(picked);
+    if (mounted) setState(() {});
   }
 
   Future<void> _unlock() async {
@@ -551,6 +584,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onChanged: state.setNotificationsEnabled,
                   ),
                 ),
+                if (PushService.supported)
+                  CupertinoListTile(
+                    leading: const _TileIcon(
+                      icon: CupertinoIcons.antenna_radiowaves_left_right,
+                      color: Color(0xFFFF9500),
+                    ),
+                    title: const Text('Background Push'),
+                    additionalInfo: Text(
+                      PushService.distributor == null
+                          ? 'Not set up'
+                          : PushService.distributor!.split('.').last,
+                    ),
+                    trailing: const CupertinoListTileChevron(),
+                    onTap: _choosePushApp,
+                  ),
               ],
             ),
           ),

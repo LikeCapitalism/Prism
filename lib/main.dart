@@ -1,13 +1,20 @@
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'services/matrix_bootstrap.dart';
 import 'services/notification_service.dart';
+import 'services/push_service.dart';
 import 'state/app_state.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid && args.contains('--unifiedpush-bg')) {
+    await PushService.init();
+    return;
+  }
   final prefs = await SharedPreferences.getInstance();
   final names = AppState.savedAccounts(prefs);
   final first = await MatrixBootstrap.createClient(names.first);
@@ -29,5 +36,6 @@ Future<void> main() async {
   final notifications = NotificationService(state);
   state.notifications = notifications;
   await notifications.start();
+  await PushService.init(state: state);
   runApp(PrismApp(state: state));
 }

@@ -2,8 +2,12 @@ import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:matrix/matrix.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+
+import '../state/app_state.dart';
+import 'chunky_button.dart';
 
 bool get canScanQr => Platform.isIOS || Platform.isAndroid || Platform.isMacOS;
 
@@ -25,6 +29,67 @@ String? idFromScan(String raw) {
   if (RegExp(r'^[@#!][^:\s]+:[^\s]+$').hasMatch(text)) return text;
   return null;
 }
+
+Future<void> scanAndOpen(
+  BuildContext context, {
+  required Client client,
+  required void Function(String roomId) onOpen,
+}) async {
+  final id = await QrScanScreen.scan(context);
+  if (id == null || !context.mounted) return;
+  if (id == client.userID) {
+    await _message(context, 'That’s you', 'Scan someone else’s code to chat.');
+    return;
+  }
+  final navigator = Navigator.of(context, rootNavigator: true);
+  showCupertinoDialog<void>(
+    context: context,
+    builder: (_) => const CupertinoAlertDialog(
+      title: Text('Opening…'),
+      content: Padding(
+        padding: EdgeInsets.only(top: 12),
+        child: CupertinoActivityIndicator(),
+      ),
+    ),
+  );
+  try {
+    final String roomId;
+    if (id.startsWith('@')) {
+      roomId = await client.startDirectChat(id);
+    } else {
+      roomId = await client.joinRoom(id);
+      await client.waitForRoomInSync(roomId, join: true);
+    }
+    navigator.pop();
+    onOpen(roomId);
+  } on MatrixException catch (e) {
+    navigator.pop();
+    if (context.mounted) {
+      await _message(context, 'Couldn’t open $id', e.errorMessage);
+    }
+  } catch (e) {
+    navigator.pop();
+    if (context.mounted) {
+      await _message(context, 'Couldn’t open $id', e.toString());
+    }
+  }
+}
+
+Future<void> _message(BuildContext context, String title, String body) =>
+    showCupertinoDialog<void>(
+      context: context,
+      builder: (dialog) => CupertinoAlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
 
 class MyQrScreen extends StatelessWidget {
   const MyQrScreen({super.key, required this.userId, required this.name});
@@ -94,6 +159,24 @@ class MyQrScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
+                if (canScanQr) ...[
+                  SizedBox(
+                    width: 260,
+                    child: ChunkyButton(
+                      label: 'Scan a Code',
+                      icon: CupertinoIcons.qrcode_viewfinder,
+                      onPressed: () {
+                        final state = PrismScope.read(context);
+                        scanAndOpen(
+                          context,
+                          client: state.client,
+                          onOpen: state.openRoom,
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                ],
                 CupertinoButton(
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: link));

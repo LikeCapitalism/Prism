@@ -1,13 +1,16 @@
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:matrix/matrix.dart';
 
 import '../state/app_state.dart';
 import '../utils/format.dart';
 import '../widgets/avatar.dart';
 import 'composer.dart';
+import 'attachments.dart';
 import 'message_bubble.dart';
+import 'room_search.dart';
 import 'pinned_bar.dart';
 import 'room_details.dart';
 
@@ -28,6 +31,7 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _loadingHistory = false;
   String? _markedRead;
   Event? _replyTo;
+  bool _dragging = false;
   CachedPresence? _presence;
   StreamSubscription<CachedPresence>? _presenceSub;
   AppState? _appState;
@@ -271,14 +275,34 @@ class _RoomScreenState extends State<RoomScreen> {
       navigationBar: CupertinoNavigationBar(
         automaticallyImplyLeading: !widget.embedded,
         previousPageTitle: widget.embedded ? null : 'Chats',
-        trailing: CupertinoButton(
-          padding: EdgeInsets.zero,
-          onPressed: _openDetails,
-          child: Icon(
-            CupertinoIcons.info_circle,
-            color: accent,
-            semanticLabel: 'Chat details',
-          ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CupertinoButton(
+              padding: const EdgeInsets.only(right: 12),
+              minimumSize: const Size(28, 28),
+              onPressed: () => Navigator.of(context).push(
+                CupertinoPageRoute<void>(
+                  builder: (_) => RoomSearchScreen(room: room),
+                ),
+              ),
+              child: Icon(
+                CupertinoIcons.search,
+                color: accent,
+                semanticLabel: 'Search in chat',
+              ),
+            ),
+            CupertinoButton(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(28, 28),
+              onPressed: _openDetails,
+              child: Icon(
+                CupertinoIcons.info_circle,
+                color: accent,
+                semanticLabel: 'Chat details',
+              ),
+            ),
+          ],
         ),
         middle: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -332,81 +356,134 @@ class _RoomScreenState extends State<RoomScreen> {
           ),
         ),
       ),
-      child: SafeArea(
-        bottom: false,
-        child: Column(
+      child: DropTarget(
+        enable: room.canSendDefaultMessages,
+        onDragEntered: (_) => setState(() => _dragging = true),
+        onDragExited: (_) => setState(() => _dragging = false),
+        onDragDone: (details) async {
+          setState(() => _dragging = false);
+          final files = <PendingFile>[
+            for (final f in details.files)
+              PendingFile(
+                bytes: await f.readAsBytes(),
+                name: f.name,
+                mimeType: f.mimeType,
+              ),
+          ];
+          if (!mounted) return;
+          await confirmAndSend(this.context, room, files);
+        },
+        child: Stack(
           children: [
-            PinnedBar(room: room),
-            Expanded(
-              child: timeline == null
-                  ? const Center(child: CupertinoActivityIndicator())
-                  : CupertinoScrollbar(
-                      controller: _scroll,
-                      child: ListView.builder(
-                        controller: _scroll,
-                        reverse: true,
-                        padding: const EdgeInsets.only(bottom: 8, top: 8),
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        itemCount: events.length + 1,
-                        itemBuilder: (context, i) {
-                          if (i == events.length) {
-                            return _HistoryFooter(
-                              loading: _loadingHistory,
-                              canLoad: timeline.canRequestHistory,
-                              encrypted: room.encrypted,
-                            );
-                          }
-                          final event = events[i];
-                          final newer = i > 0 ? events[i - 1] : null;
-                          final older = i + 1 < events.length
-                              ? events[i + 1]
-                              : null;
-                          final header = _needsHeader(event, older);
-                          final child = _isBubble(event)
-                              ? MessageBubble(
-                                  key: ValueKey(event.eventId),
-                                  event: event,
-                                  timeline: timeline,
-                                  own: event.senderId == room.client.userID,
-                                  joinsAbove:
-                                      !header &&
-                                      older != null &&
-                                      _groups(event, older),
-                                  joinsBelow:
-                                      newer != null &&
-                                      !_needsHeader(newer, event) &&
-                                      _groups(newer, event),
-                                  showSender: true,
-                                  onReply: _reply,
-                                  onEdit: _edit,
-                                  onReact: _toggleReaction,
-                                )
-                              : _SystemNote(event: event);
-                          if (!header) return child;
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _TimeHeader(time: event.originServerTs),
-                              child,
-                            ],
-                          );
-                        },
+            _body(context, room, timeline, events),
+            if (_dragging)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    margin: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: accent, width: 2),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      'Drop to send',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: accent,
                       ),
                     ),
-            ),
-            if (room.membership == Membership.join)
-              Composer(
-                room: room,
-                replyTo: _replyTo,
-                editing: _editing,
-                editingText: _editing == null || timeline == null
-                    ? null
-                    : PrismFormat.snippet(_editing!.getDisplayEvent(timeline)),
-                onDismissContext: _clearContext,
+                  ),
+                ),
               ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _body(
+    BuildContext context,
+    Room room,
+    Timeline? timeline,
+    List<Event> events,
+  ) {
+    return SafeArea(
+      bottom: false,
+      child: Column(
+        children: [
+          PinnedBar(room: room),
+          Expanded(
+            child: timeline == null
+                ? const Center(child: CupertinoActivityIndicator())
+                : CupertinoScrollbar(
+                    controller: _scroll,
+                    child: ListView.builder(
+                      controller: _scroll,
+                      reverse: true,
+                      padding: const EdgeInsets.only(bottom: 8, top: 8),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      itemCount: events.length + 1,
+                      itemBuilder: (context, i) {
+                        if (i == events.length) {
+                          return _HistoryFooter(
+                            loading: _loadingHistory,
+                            canLoad: timeline.canRequestHistory,
+                            encrypted: room.encrypted,
+                          );
+                        }
+                        final event = events[i];
+                        final newer = i > 0 ? events[i - 1] : null;
+                        final older = i + 1 < events.length
+                            ? events[i + 1]
+                            : null;
+                        final header = _needsHeader(event, older);
+                        final child = _isBubble(event)
+                            ? MessageBubble(
+                                key: ValueKey(event.eventId),
+                                event: event,
+                                timeline: timeline,
+                                own: event.senderId == room.client.userID,
+                                joinsAbove:
+                                    !header &&
+                                    older != null &&
+                                    _groups(event, older),
+                                joinsBelow:
+                                    newer != null &&
+                                    !_needsHeader(newer, event) &&
+                                    _groups(newer, event),
+                                showSender: true,
+                                onReply: _reply,
+                                onEdit: _edit,
+                                onReact: _toggleReaction,
+                              )
+                            : _SystemNote(event: event);
+                        if (!header) return child;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _TimeHeader(time: event.originServerTs),
+                            child,
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+          ),
+          if (room.membership == Membership.join)
+            Composer(
+              room: room,
+              replyTo: _replyTo,
+              editing: _editing,
+              editingText: _editing == null || timeline == null
+                  ? null
+                  : PrismFormat.snippet(_editing!.getDisplayEvent(timeline)),
+              onDismissContext: _clearContext,
+            ),
+        ],
       ),
     );
   }

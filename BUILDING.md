@@ -86,7 +86,7 @@ flutter build ipa
 
 ## Android
 
-Needs the Android SDK, for example through Android Studio, and Java 17.
+Needs the Android SDK, for example through Android Studio, and Java 21 or newer.
 
 ```sh
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android

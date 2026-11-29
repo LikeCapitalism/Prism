@@ -31,8 +31,8 @@ dependencies:
   audioplayers: ^6.8.1
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.5.0
-  unifiedpush: ^6.2.1
-
+  unifiedpush_android: ^3.5.1
+  unifiedpush_platform_interface: ^4.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -112,3 +112,7 @@ QWEN.md
 .ruler/
 .playwright-mcp/
 memory-bank/
+
+*.jks
+*.keystore
+key.properties

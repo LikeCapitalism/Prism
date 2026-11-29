@@ -285,6 +285,18 @@ class _AuthScreenState extends State<AuthScreen> {
               child: AutofillGroup(
                 child: Column(
                   children: [
+                    if (state.canCancelAdding)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: CupertinoButton(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          onPressed: _busy ? null : state.cancelAdding,
+                          child: Text(
+                            'Cancel',
+                            style: TextStyle(color: secondary),
+                          ),
+                        ),
+                      ),
                     PrismMascot(
                       color: accent.color,
                       size: 92,

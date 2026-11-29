@@ -1,5 +1,9 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
+
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 
 import '../state/app_state.dart';
@@ -7,22 +11,78 @@ import '../utils/format.dart';
 import '../widgets/avatar.dart';
 import '../widgets/chunky_button.dart';
 
+class AdminException implements Exception {
+  AdminException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+extension SynapseAdmin on Client {
+  Future<Map<String, Object?>> admin(
+    RequestType type,
+    String path, {
+    Object? data,
+    Map<String, Object?>? query,
+  }) async {
+    final base = homeserver;
+    if (base == null) throw AdminException('Not connected to a server.');
+    final uri = base.resolveUri(
+      Uri(
+        path: path.startsWith('/') ? path.substring(1) : path,
+        queryParameters: query?.map((k, v) => MapEntry(k, '$v')),
+      ),
+    );
+    final request = http.Request(type.name, uri)
+      ..headers['Authorization'] = 'Bearer $accessToken';
+    if (data != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(data);
+    }
+    final response = await http.Response.fromStream(
+      await httpClient.send(request),
+    );
+    final body = utf8.decode(response.bodyBytes);
+    Object? json;
+    try {
+      json = body.isEmpty ? <String, Object?>{} : jsonDecode(body);
+    } catch (_) {
+      json = null;
+    }
+    if (response.statusCode >= 400 || json is! Map) {
+      final message = json is Map && json['error'] is String
+          ? json['error'] as String
+          : response.statusCode == 404
+          ? 'The admin API isn’t reachable. Check the Caddy route for /_synapse/admin.'
+          : 'The server answered with status ${response.statusCode}.';
+      throw AdminException(message);
+    }
+    return Map<String, Object?>.from(json);
+  }
+}
+
 abstract final class ServerAdmin {
   static final _cache = <Client, Future<bool>>{};
 
-  static Future<bool> isAdmin(
-    Client client,
-  ) => _cache.putIfAbsent(client, () async {
-    try {
-      final result = await client.request(
-        RequestType.GET,
-        '/_synapse/admin/v1/users/${Uri.encodeComponent(client.userID!)}/admin',
-      );
-      return result['admin'] == true;
-    } catch (_) {
-      return false;
-    }
-  });
+  static Future<bool> isAdmin(Client client) {
+    final result = _cache.putIfAbsent(client, () async {
+      try {
+        final response = await client.admin(
+          RequestType.GET,
+          '/_synapse/admin/v1/users/${Uri.encodeComponent(client.userID!)}/admin',
+        );
+        return response['admin'] == true;
+      } catch (_) {
+        return false;
+      }
+    });
+    result.then((admin) {
+      if (!admin) _cache.remove(client);
+    });
+    return result;
+  }
 }
 
 class AdminScreen extends StatefulWidget {
@@ -47,11 +107,11 @@ class _AdminScreenState extends State<AdminScreen> {
 
   Future<void> _load() async {
     try {
-      final tokens = await _client.request(
+      final tokens = await _client.admin(
         RequestType.GET,
         '/_synapse/admin/v1/registration_tokens',
       );
-      final users = await _client.request(
+      final users = await _client.admin(
         RequestType.GET,
         '/_synapse/admin/v2/users',
         query: {'limit': '500', 'guests': 'false'},
@@ -155,7 +215,7 @@ class _AdminScreenState extends State<AdminScreen> {
     days.dispose();
     if (ok != true) return;
     await _run(() async {
-      final created = await _client.request(
+      final created = await _client.admin(
         RequestType.POST,
         '/_synapse/admin/v1/registration_tokens/new',
         data: {
@@ -193,7 +253,7 @@ class _AdminScreenState extends State<AdminScreen> {
             onPressed: () {
               Navigator.pop(sheet);
               _run(
-                () => _client.request(
+                () => _client.admin(
                   RequestType.DELETE,
                   '/_synapse/admin/v1/registration_tokens/${Uri.encodeComponent(code)}',
                 ),
@@ -226,7 +286,7 @@ class _AdminScreenState extends State<AdminScreen> {
               onPressed: () {
                 Navigator.pop(sheet);
                 _run(
-                  () => _client.request(
+                  () => _client.admin(
                     RequestType.PUT,
                     '/_synapse/admin/v1/users/${Uri.encodeComponent(id)}/admin',
                     data: {'admin': !admin},
@@ -277,7 +337,7 @@ class _AdminScreenState extends State<AdminScreen> {
     );
     if (ok != true) return;
     await _run(
-      () => _client.request(
+      () => _client.admin(
         RequestType.POST,
         '/_synapse/admin/v1/deactivate/${Uri.encodeComponent(id)}',
         data: {'erase': false},
@@ -324,7 +384,7 @@ class _AdminScreenState extends State<AdminScreen> {
         .toList();
     await _run(() async {
       for (final id in recipients) {
-        await _client.request(
+        await _client.admin(
           RequestType.POST,
           '/_synapse/admin/v1/send_server_notice',
           data: {

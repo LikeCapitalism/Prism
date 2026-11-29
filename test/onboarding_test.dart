@@ -71,7 +71,7 @@ void main() {
       await tap(tester, 'Create my account');
 
       expect(state.onboarded, isTrue);
-      expect(state.homeserver, 'unredacted.org');
+      expect(state.homeserver, AppState.defaultServer);
       expect(find.byType(AuthScreen), findsOneWidget);
       expect(find.text('Create your account'), findsWidgets);
     });

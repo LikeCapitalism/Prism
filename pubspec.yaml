@@ -33,6 +33,7 @@ dependencies:
   mobile_scanner: ^7.5.0
   unifiedpush_android: ^3.5.1
   unifiedpush_platform_interface: ^4.1.0
+  local_auth: ^3.0.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

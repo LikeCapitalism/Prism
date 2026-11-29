@@ -26,6 +26,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   final Client client;
   final SharedPreferences prefs;
 
+  final ValueNotifier<String?> roomRequest = ValueNotifier(null);
+  String? activeRoomId;
+
+  void openRoom(String roomId) {
+    roomRequest.value = null;
+    roomRequest.value = roomId;
+  }
+
   static const _onboardedKey = 'onboarded';
   static const _accentKey = 'accent_name';
   static const _themeKey = 'theme';

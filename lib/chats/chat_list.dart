@@ -8,6 +8,7 @@ import '../utils/format.dart';
 import '../widgets/avatar.dart';
 import '../widgets/chunky_button.dart';
 import '../widgets/prism_mascot.dart';
+import '../widgets/qr.dart';
 import 'new_chat_sheet.dart';
 
 class ChatList extends StatefulWidget {
@@ -311,14 +312,35 @@ class _ChatListState extends State<ChatList> {
                           semanticLabel: 'Settings',
                         ),
                       ),
-                trailing: CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: _newChat,
-                  child: Icon(
-                    CupertinoIcons.square_pencil,
-                    color: accent,
-                    semanticLabel: 'New chat',
-                  ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (canScanQr)
+                      CupertinoButton(
+                        padding: const EdgeInsets.only(right: 14),
+                        minimumSize: const Size(28, 28),
+                        onPressed: () => scanAndOpen(
+                          context,
+                          client: client,
+                          onOpen: widget.onOpenRoom,
+                        ),
+                        child: Icon(
+                          CupertinoIcons.qrcode_viewfinder,
+                          color: accent,
+                          semanticLabel: 'Scan QR code',
+                        ),
+                      ),
+                    CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(28, 28),
+                      onPressed: _newChat,
+                      child: Icon(
+                        CupertinoIcons.square_pencil,
+                        color: accent,
+                        semanticLabel: 'New chat',
+                      ),
+                    ),
+                  ],
                 ),
               ),
               SliverToBoxAdapter(

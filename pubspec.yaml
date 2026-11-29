@@ -44,3 +44,10 @@ flutter:
   uses-material-design: false
   assets:
     - assets/branding/icon.png
+
+dependency_overrides:
+  flutter_web_auth_2_desktop_webview:
+    git:
+      url: https://github.com/ThexXTURBOXx/flutter_web_auth_2
+      ref: 6.1.0
+      path: flutter_web_auth_2_desktop_webview_stub

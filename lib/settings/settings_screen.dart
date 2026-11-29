@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../widgets/avatar.dart';
 import '../widgets/qr.dart';
+import 'admin_screen.dart';
 import 'sessions_screen.dart';
 import 'verification_screen.dart';
 
@@ -510,6 +511,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: CupertinoSlidingSegmentedControl<BubbleStyle>(
+                      groupValue: state.bubbleStyle,
+                      onValueChanged: (v) {
+                        if (v != null) state.setBubbleStyle(v);
+                      },
+                      children: const {
+                        BubbleStyle.solid: Text('Solid'),
+                        BubbleStyle.gradient: Text('Gradient'),
+                        BubbleStyle.prism: Text('Prism'),
+                      },
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -586,6 +604,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 );
               },
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: FutureBuilder<bool>(
+              future: ServerAdmin.isAdmin(client),
+              builder: (context, snapshot) => snapshot.data == true
+                  ? CupertinoListSection.insetGrouped(
+                      header: const Text('SERVER'),
+                      children: [
+                        CupertinoListTile(
+                          leading: const _TileIcon(
+                            icon: CupertinoIcons.wrench_fill,
+                            color: Color(0xFF8E8E93),
+                          ),
+                          title: const Text('Server Admin'),
+                          trailing: const CupertinoListTileChevron(),
+                          onTap: () => Navigator.of(context).push(
+                            CupertinoPageRoute<void>(
+                              builder: (_) => const AdminScreen(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : const SizedBox.shrink(),
             ),
           ),
           SliverToBoxAdapter(

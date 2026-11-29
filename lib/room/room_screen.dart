@@ -8,6 +8,7 @@ import '../utils/format.dart';
 import '../widgets/avatar.dart';
 import 'composer.dart';
 import 'message_bubble.dart';
+import 'room_details.dart';
 
 class RoomScreen extends StatefulWidget {
   const RoomScreen({super.key, required this.roomId, this.embedded = false});
@@ -26,6 +27,7 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _loadingHistory = false;
   String? _markedRead;
   Event? _replyTo;
+  AppState? _appState;
   Event? _editing;
   StreamSubscription<Object?>? _typingSub;
 
@@ -56,6 +58,7 @@ class _RoomScreenState extends State<RoomScreen> {
     final room = client.getRoomById(widget.roomId);
     if (room == null) return;
     _room = room;
+    _appState = PrismScope.read(context)..activeRoomId = room.id;
     _typingSub = room.client.onSync.stream
         .where((s) => s.rooms?.join?.containsKey(room.id) ?? false)
         .listen((_) {
@@ -155,8 +158,20 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
+  void _openDetails() {
+    final room = _room;
+    if (room == null) return;
+    Navigator.of(context).push(
+      CupertinoPageRoute<void>(builder: (_) => RoomDetailsScreen(room: room)),
+    );
+  }
+
   @override
   void dispose() {
+    final state = _appState;
+    if (state != null && state.activeRoomId == _room?.id) {
+      state.activeRoomId = null;
+    }
     _typingSub?.cancel();
     _timeline?.cancelSubscriptions();
     _scroll.dispose();
@@ -223,52 +238,65 @@ class _RoomScreenState extends State<RoomScreen> {
       navigationBar: CupertinoNavigationBar(
         automaticallyImplyLeading: !widget.embedded,
         previousPageTitle: widget.embedded ? null : 'Chats',
-        middle: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PrismAvatar(
-              name: name,
-              mxc: room.avatar,
-              client: room.client,
-              size: 30,
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: Text(
-                      subtitle,
-                      key: ValueKey(subtitle),
+        trailing: CupertinoButton(
+          padding: EdgeInsets.zero,
+          onPressed: _openDetails,
+          child: Icon(
+            CupertinoIcons.info_circle,
+            color: accent,
+            semanticLabel: 'Chat details',
+          ),
+        ),
+        middle: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _openDetails,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PrismAvatar(
+                name: name,
+                mxc: room.avatar,
+                client: room.client,
+                size: 30,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                        color: typing.isNotEmpty
-                            ? accent
-                            : CupertinoColors.secondaryLabel.resolveFrom(
-                                context,
-                              ),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
-                ],
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: Text(
+                        subtitle,
+                        key: ValueKey(subtitle),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          color: typing.isNotEmpty
+                              ? accent
+                              : CupertinoColors.secondaryLabel.resolveFrom(
+                                  context,
+                                ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       child: SafeArea(

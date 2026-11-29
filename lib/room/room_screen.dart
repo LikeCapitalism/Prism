@@ -59,6 +59,7 @@ class _RoomScreenState extends State<RoomScreen> {
     if (room == null) return;
     _room = room;
     _appState = PrismScope.read(context)..activeRoomId = room.id;
+    _appState?.notifications?.clearRoom(room.id);
     _typingSub = room.client.onSync.stream
         .where((s) => s.rooms?.join?.containsKey(room.id) ?? false)
         .listen((_) {

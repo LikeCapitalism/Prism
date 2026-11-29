@@ -1,7 +1,9 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../services/app_lock.dart';
 import '../state/app_state.dart';
+import '../widgets/biometric_glyph.dart';
 import '../theme/palette.dart';
 import '../widgets/chunky_button.dart';
 import '../widgets/option_card.dart';
@@ -10,7 +12,16 @@ import '../widgets/progress_track.dart';
 import '../widgets/speech_bubble.dart';
 import 'confetti.dart';
 
-enum _Step { welcome, intro, intents, experience, server, accent, finale }
+enum _Step {
+  welcome,
+  intro,
+  intents,
+  experience,
+  server,
+  accent,
+  security,
+  finale,
+}
 
 class OnboardingFlow extends StatefulWidget {
   const OnboardingFlow({super.key});
@@ -38,7 +49,11 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   double get _progress {
     const first = 1;
-    final last = _Step.values.indexOf(_Step.accent) + 1;
+    final last =
+        _Step.values.indexOf(
+          _biometric == null ? _Step.accent : _Step.security,
+        ) +
+        1;
     return ((_index - first) / (last - first)).clamp(0.0, 1.0);
   }
 
@@ -57,11 +72,48 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     });
   }
 
-  void _next() => _go(_Step.values[_index + 1]);
+  BiometricKind? _biometric;
+
+  @override
+  void initState() {
+    super.initState();
+    AppLock.available().then((kind) {
+      if (mounted) setState(() => _biometric = kind);
+    });
+  }
+
+  bool _skip(_Step step) => step == _Step.security && _biometric == null;
+
+  void _next() {
+    var i = _index + 1;
+    while (i < _Step.values.length - 1 && _skip(_Step.values[i])) {
+      i++;
+    }
+    _go(_Step.values[i]);
+  }
 
   void _back() {
     if (_index == 0) return;
-    _go(_Step.values[_index - 1]);
+    var i = _index - 1;
+    while (i > 0 && _skip(_Step.values[i])) {
+      i--;
+    }
+    _go(_Step.values[i]);
+  }
+
+  Future<void> _enableLock() async {
+    final kind = _biometric;
+    if (kind == null) return _next();
+    final ok = await AppLock.authenticate(
+      'Turn on ${AppLock.label(kind)} for Prism',
+    );
+    if (!mounted) return;
+    if (ok) {
+      final state = PrismScope.read(context);
+      await state.setAppLockEnabled(true);
+      state.unlock();
+      if (mounted) _next();
+    }
   }
 
   Future<void> _finish({required bool signUp}) async {
@@ -249,6 +301,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _Step.experience => ('How well do you know Matrix?', MascotMood.curious),
       _Step.server => ('Where should your account live?', MascotMood.happy),
       _Step.accent => ("Pick a color. I'll wear it too!", MascotMood.excited),
+      _Step.security => (
+        'Want to keep your chats private? Lock Prism with ${AppLock.label(_biometric ?? BiometricKind.generic)}.',
+        MascotMood.curious,
+      ),
       _ => ('', MascotMood.happy),
     };
 
@@ -280,6 +336,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _Step.experience => _experienceOptions(accent),
       _Step.server => _serverOptions(accent),
       _Step.accent => [_accentGrid(accent)],
+      _Step.security => [_securityCard(accent)],
       _ => const [],
     };
   }
@@ -561,6 +618,62 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     );
   }
 
+  Widget _securityCard(PrismAccent accent) {
+    final kind = _biometric ?? BiometricKind.generic;
+    final label = AppLock.label(kind);
+    final secondary = CupertinoColors.secondaryLabel.resolveFrom(context);
+    Widget point(IconData icon, String text) => Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: accent.color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(text, style: TextStyle(fontSize: 15, color: secondary)),
+          ),
+        ],
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: PrismColors.card.resolveFrom(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: PrismColors.cardBorder.resolveFrom(context),
+          width: 2,
+        ),
+      ),
+      child: Column(
+        children: [
+          BiometricGlyph(kind: kind, color: accent.color, size: 72),
+          const SizedBox(height: 16),
+          Text(
+            'Unlock with $label',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: CupertinoColors.label.resolveFrom(context),
+            ),
+          ),
+          const SizedBox(height: 4),
+          point(
+            CupertinoIcons.lock_fill,
+            'Only you can open Prism and read your chats.',
+          ),
+          point(
+            CupertinoIcons.timer,
+            'Prism locks again after a minute in the background.',
+          ),
+          point(
+            CupertinoIcons.gear,
+            'You can change this anytime in Settings.',
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _caption(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: Text(
@@ -587,6 +700,21 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         onPressed: _customServer && _server.isEmpty ? null : _next,
       ),
       _Step.accent => ChunkyButton(label: 'Looks great', onPressed: _next),
+      _Step.security => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ChunkyButton(
+            label: 'Use ${AppLock.label(_biometric ?? BiometricKind.generic)}',
+            onPressed: _enableLock,
+          ),
+          const SizedBox(height: 12),
+          ChunkyButton(
+            label: 'Not Now',
+            style: ChunkyStyle.outline,
+            onPressed: _next,
+          ),
+        ],
+      ),
       _ => ChunkyButton(label: 'Continue', onPressed: _next),
     };
   }

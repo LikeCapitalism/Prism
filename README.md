@@ -3,9 +3,6 @@
 Prism is a Matrix chat client for Android, iOS, macOS, Windows and Linux,
 made by LikeCapitalism.
 
-It follows Apple's design language, keeps private chats end-to-end encrypted
-and starts with a playful onboarding guided by Pip, the prism mascot.
-
 ## Features
 
 - End-to-end encryption with emoji device verification

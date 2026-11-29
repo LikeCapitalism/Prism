@@ -34,6 +34,19 @@ abstract final class PrismFormat {
 
   static String clock(DateTime time) => DateFormat.Hm().format(time);
 
+  static String lastSeen(DateTime time) {
+    final ago = DateTime.now().difference(time);
+    if (ago.inMinutes < 5) return 'Active now';
+    if (ago.inMinutes < 60) return 'Active ${ago.inMinutes} min ago';
+    if (ago.inHours < 24) {
+      return 'Active ${ago.inHours} ${ago.inHours == 1 ? 'hour' : 'hours'} ago';
+    }
+    if (ago.inDays < 7) {
+      return 'Active ${ago.inDays} ${ago.inDays == 1 ? 'day' : 'days'} ago';
+    }
+    return 'Last active ${DateFormat.yMMMd().format(time)}';
+  }
+
   static String preview(Room room) {
     if (room.membership == Membership.invite) return 'Invited you to chat';
     final event = room.lastEvent;

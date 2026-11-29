@@ -26,6 +26,7 @@ class MessageBubble extends StatefulWidget {
     required this.onReply,
     required this.onEdit,
     required this.onReact,
+    this.onThread,
   });
 
   final Event event;
@@ -37,6 +38,7 @@ class MessageBubble extends StatefulWidget {
   final ValueChanged<Event> onReply;
   final ValueChanged<Event> onEdit;
   final void Function(Event event, String key) onReact;
+  final ValueChanged<Event>? onThread;
 
   @override
   State<MessageBubble> createState() => _MessageBubbleState();
@@ -270,6 +272,13 @@ class _MessageBubbleState extends State<MessageBubble> {
             padding: EdgeInsets.only(left: avatarSlot ? 38 : 0),
             child: reactions,
           ),
+          if (widget.onThread != null)
+            _ThreadChip(
+              event: event,
+              timeline: timeline,
+              onTap: () => widget.onThread!(event),
+              leftPad: avatarSlot ? 38 : 0,
+            ),
           _ReadBy(event: event, timeline: timeline),
         ],
       ),
@@ -341,6 +350,14 @@ class _MessageBubbleState extends State<MessageBubble> {
                 widget.onReply(event);
               },
               child: const Text('Reply'),
+            ),
+          if (_canInteract && widget.onThread != null)
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(sheet);
+                widget.onThread!(event);
+              },
+              child: const Text('Reply in Thread'),
             ),
           if (_canEdit)
             CupertinoActionSheetAction(
@@ -844,6 +861,68 @@ class _ReadBy extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _ThreadChip extends StatelessWidget {
+  const _ThreadChip({
+    required this.event,
+    required this.timeline,
+    required this.onTap,
+    required this.leftPad,
+  });
+
+  final Event event;
+  final Timeline timeline;
+  final VoidCallback onTap;
+  final double leftPad;
+
+  @override
+  Widget build(BuildContext context) {
+    final replies = event
+        .aggregatedEvents(timeline, RelationshipTypes.thread)
+        .where((e) => !e.redacted)
+        .toList();
+    if (replies.isEmpty) return const SizedBox.shrink();
+    replies.sort((a, b) => a.originServerTs.compareTo(b.originServerTs));
+    final accent = PrismScope.of(context).accent.color;
+    final last = replies.last.senderFromMemoryOrFallback.calcDisplayname();
+    return Padding(
+      padding: EdgeInsets.only(left: leftPad, top: 4),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: CupertinoColors.secondarySystemFill.resolveFrom(context),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(CupertinoIcons.text_bubble_fill, size: 14, color: accent),
+              const SizedBox(width: 6),
+              Text(
+                '${replies.length} ${replies.length == 1 ? 'reply' : 'replies'}',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Last from $last',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: CupertinoColors.secondaryLabel.resolveFrom(context),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

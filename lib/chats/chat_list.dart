@@ -32,6 +32,116 @@ class _ChatListState extends State<ChatList> {
   Timer? _messageDebounce;
   List<Event> _messageHits = const [];
   bool _searchingMessages = false;
+  String? _spaceId;
+  bool _showArchived = false;
+
+  Widget _chatSliver(List<Room> list) => SliverList.builder(
+    itemCount: list.length,
+    itemBuilder: (context, i) {
+      final room = list[i];
+      return _ChatRow(
+        room: room,
+        selected: room.id == widget.selectedRoomId,
+        showDivider: i < list.length - 1,
+        onTap: () => widget.onOpenRoom(room.id),
+        onLongPress: () => _actions(room),
+      );
+    },
+  );
+
+  Future<void> _spaceActions(Room space) async {
+    await showCupertinoModalPopup<void>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        title: Text(space.getLocalizedDisplayname(PrismFormat.i18n)),
+        actions: [
+          CupertinoActionSheetAction(
+            isDestructiveAction: true,
+            onPressed: () {
+              Navigator.pop(sheet);
+              if (_spaceId == space.id) setState(() => _spaceId = null);
+              space.leave();
+            },
+            child: const Text('Leave Space'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(sheet),
+          child: const Text('Cancel'),
+        ),
+      ),
+    );
+  }
+
+  Widget _spaceBar(List<Room> spaces) {
+    final accent = PrismScope.of(context).accent;
+    Widget chip({
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+      Room? space,
+    }) => GestureDetector(
+      onTap: onTap,
+      onLongPress: space == null ? null : () => _spaceActions(space),
+      child: Container(
+        margin: const EdgeInsets.only(right: 8),
+        padding: EdgeInsets.fromLTRB(space == null ? 14 : 4, 4, 14, 4),
+        decoration: BoxDecoration(
+          color: selected
+              ? accent.color
+              : CupertinoColors.secondarySystemFill.resolveFrom(context),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (space != null) ...[
+              PrismAvatar(
+                name: label,
+                mxc: space.avatar,
+                client: space.client,
+                size: 24,
+              ),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: selected
+                    ? accent.on
+                    : CupertinoColors.label.resolveFrom(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          chip(
+            label: 'All',
+            selected: _spaceId == null,
+            onTap: () => setState(() => _spaceId = null),
+          ),
+          for (final space in spaces)
+            chip(
+              label: space.getLocalizedDisplayname(PrismFormat.i18n),
+              selected: _spaceId == space.id,
+              onTap: () => setState(
+                () => _spaceId = _spaceId == space.id ? null : space.id,
+              ),
+              space: space,
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -91,6 +201,26 @@ class _ChatListState extends State<ChatList> {
             CupertinoActionSheetAction(
               onPressed: () {
                 Navigator.pop(sheetContext);
+                room.setFavourite(!room.isFavourite);
+              },
+              child: Text(
+                room.isFavourite
+                    ? 'Remove from Favourites'
+                    : 'Add to Favourites',
+              ),
+            ),
+          if (!invite)
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(sheetContext);
+                room.setLowPriority(!room.isLowPriority);
+              },
+              child: Text(room.isLowPriority ? 'Unarchive' : 'Archive'),
+            ),
+          if (!invite)
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(sheetContext);
                 final wasUnread = room.isUnread;
                 room.markUnread(!wasUnread);
                 final last = room.lastEvent;
@@ -128,8 +258,20 @@ class _ChatListState extends State<ChatList> {
       child: StreamBuilder<Object?>(
         stream: client.onSync.stream,
         builder: (context, _) {
+          final spaces = client.rooms
+              .where((r) => r.isSpace && r.membership == Membership.join)
+              .toList();
+          final space = _spaceId == null ? null : client.getRoomById(_spaceId!);
+          final inSpace = space == null
+              ? null
+              : {
+                  for (final c in space.spaceChildren)
+                    if (c.roomId != null) c.roomId!,
+                };
           final rooms = client.rooms
               .where((r) => r.membership != Membership.leave)
+              .where((r) => !r.isSpace || r.membership == Membership.invite)
+              .where((r) => inSpace == null || inSpace.contains(r.id))
               .where(
                 (r) =>
                     _query.isEmpty ||
@@ -144,6 +286,13 @@ class _ChatListState extends State<ChatList> {
               .toList();
           final joined = rooms
               .where((r) => r.membership != Membership.invite)
+              .toList();
+          final favourites = joined.where((r) => r.isFavourite).toList();
+          final archived = joined
+              .where((r) => !r.isFavourite && r.isLowPriority)
+              .toList();
+          final regular = joined
+              .where((r) => !r.isFavourite && !r.isLowPriority)
               .toList();
           final syncing = client.prevBatch == null;
 
@@ -181,6 +330,13 @@ class _ChatListState extends State<ChatList> {
                   ),
                 ),
               ),
+              if (spaces.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: _spaceBar(spaces),
+                  ),
+                ),
               if (syncing && client.rooms.isEmpty)
                 const SliverFillRemaining(
                   hasScrollBody: false,
@@ -209,21 +365,57 @@ class _ChatListState extends State<ChatList> {
                       },
                     ),
                   ),
-                  if (joined.isNotEmpty) const _SectionHeader('Chats'),
                 ],
-                SliverList.builder(
-                  itemCount: joined.length,
-                  itemBuilder: (context, i) {
-                    final room = joined[i];
-                    return _ChatRow(
-                      room: room,
-                      selected: room.id == widget.selectedRoomId,
-                      showDivider: i < joined.length - 1,
-                      onTap: () => widget.onOpenRoom(room.id),
-                      onLongPress: () => _actions(room),
-                    );
-                  },
-                ),
+                if (favourites.isNotEmpty) ...[
+                  const _SectionHeader('Favourites'),
+                  _chatSliver(favourites),
+                ],
+                if (regular.isNotEmpty) ...[
+                  if (invites.isNotEmpty || favourites.isNotEmpty)
+                    const _SectionHeader('Chats'),
+                  _chatSliver(regular),
+                ],
+                if (archived.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: CupertinoButton(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+                      onPressed: () =>
+                          setState(() => _showArchived = !_showArchived),
+                      child: Row(
+                        children: [
+                          Icon(
+                            CupertinoIcons.archivebox,
+                            size: 18,
+                            color: CupertinoColors.secondaryLabel.resolveFrom(
+                              context,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Archived (${archived.length})',
+                            style: TextStyle(
+                              fontSize: 15,
+                              color: CupertinoColors.secondaryLabel.resolveFrom(
+                                context,
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          Icon(
+                            _showArchived
+                                ? CupertinoIcons.chevron_up
+                                : CupertinoIcons.chevron_down,
+                            size: 14,
+                            color: CupertinoColors.tertiaryLabel.resolveFrom(
+                              context,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (_showArchived) _chatSliver(archived),
+                ],
                 if (_query.length >= 3 &&
                     (_messageHits.isNotEmpty || _searchingMessages)) ...[
                   const _SectionHeader('Messages'),

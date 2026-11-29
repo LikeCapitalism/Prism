@@ -8,6 +8,7 @@ import '../state/app_state.dart';
 import '../utils/format.dart';
 import '../widgets/avatar.dart';
 import 'composer.dart';
+import '../widgets/prism_mascot.dart';
 import 'attachments.dart';
 import 'message_bubble.dart';
 import 'room_search.dart';
@@ -445,6 +446,7 @@ class _RoomScreenState extends State<RoomScreen> {
                             loading: _loadingHistory,
                             canLoad: timeline.canRequestHistory,
                             encrypted: room.encrypted,
+                            empty: !events.any(_isBubble),
                           );
                         }
                         final event = events[i];
@@ -569,11 +571,13 @@ class _HistoryFooter extends StatelessWidget {
     required this.loading,
     required this.canLoad,
     required this.encrypted,
+    required this.empty,
   });
 
   final bool loading;
   final bool canLoad;
   final bool encrypted;
+  final bool empty;
 
   @override
   Widget build(BuildContext context) {
@@ -581,6 +585,41 @@ class _HistoryFooter extends StatelessWidget {
       return const Padding(
         padding: EdgeInsets.all(16),
         child: CupertinoActivityIndicator(),
+      );
+    }
+    final note = Text(
+      encrypted
+          ? 'This is the beginning of the chat.\nMessages are end-to-end encrypted.'
+          : 'This is the beginning of the chat.',
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 13,
+        color: CupertinoColors.secondaryLabel.resolveFrom(context),
+      ),
+    );
+    if (empty) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(32, 48, 32, 16),
+        child: Column(
+          children: [
+            PrismMascot(
+              color: PrismScope.of(context).accent.color,
+              size: 100,
+              mood: MascotMood.excited,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Say hi!',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: CupertinoColors.label.resolveFrom(context),
+              ),
+            ),
+            const SizedBox(height: 6),
+            note,
+          ],
+        ),
       );
     }
     return Padding(

@@ -35,6 +35,8 @@ dependencies:
   unifiedpush_platform_interface: ^4.1.0
   local_auth: ^3.0.2
   http: ^1.6.0
+  flutter_webrtc: ^1.7.0
+  webrtc_interface: ^1.6.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

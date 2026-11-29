@@ -6,6 +6,10 @@ import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../utils/format.dart';
 import '../widgets/avatar.dart';
+import 'forward_sheet.dart';
+import 'link_preview.dart';
+import 'poll.dart';
+import 'rich_text.dart';
 
 const quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🎉'];
 
@@ -124,7 +128,11 @@ class _MessageBubbleState extends State<MessageBubble> {
         ? accent.on
         : CupertinoColors.label.resolveFrom(context);
 
-    final content = isMedia
+    final isPoll =
+        !display.redacted && display.type == PollEventContent.startType;
+    final content = isPoll
+        ? PollCard(event: display, timeline: timeline, color: textColor)
+        : isMedia
         ? ClipRRect(
             borderRadius: radius,
             child: _ImageContent(event: display),
@@ -261,6 +269,7 @@ class _MessageBubbleState extends State<MessageBubble> {
             padding: EdgeInsets.only(left: avatarSlot ? 38 : 0),
             child: reactions,
           ),
+          _ReadBy(event: event, timeline: timeline),
         ],
       ),
     );
@@ -339,6 +348,29 @@ class _MessageBubbleState extends State<MessageBubble> {
                 widget.onEdit(event);
               },
               child: const Text('Edit'),
+            ),
+          if (event.status.isSent)
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(sheet);
+                ForwardSheet.show(context, display);
+              },
+              child: const Text('Forward'),
+            ),
+          if (event.status.isSent &&
+              timeline.room.canChangeStateEvent('m.room.pinned_events'))
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(sheet);
+                final pinned = [...timeline.room.pinnedEventIds];
+                if (!pinned.remove(event.eventId)) pinned.add(event.eventId);
+                timeline.room.setPinnedEvents(pinned);
+              },
+              child: Text(
+                timeline.room.pinnedEventIds.contains(event.eventId)
+                    ? 'Unpin'
+                    : 'Pin',
+              ),
             ),
           CupertinoActionSheetAction(
             onPressed: () {
@@ -579,28 +611,42 @@ class _TextContent extends StatelessWidget {
       return _iconLine(icon, body, color, bold: true);
     }
 
-    return Text.rich(
-      TextSpan(
-        children: [
-          if (type == MessageTypes.Emote)
-            TextSpan(
-              text: '${event.senderFromMemoryOrFallback.calcDisplayname()} ',
-              style: const TextStyle(fontStyle: FontStyle.italic),
-            ),
-          TextSpan(text: body),
-          if (edited)
-            TextSpan(
-              text: '  edited',
-              style: TextStyle(fontSize: 12, color: muted),
-            ),
-        ],
-      ),
+    final formatted =
+        event.content.tryGet<String>('format') == 'org.matrix.custom.html'
+        ? event.content.tryGet<String>('formatted_body')
+        : null;
+    final text = RichMessageText(
+      plain: body,
+      formatted: formatted,
+      linkColor: color,
       style: TextStyle(
         fontSize: 17,
         height: 1.28,
         color: type == MessageTypes.Notice ? muted : color,
         fontStyle: type == MessageTypes.Emote ? FontStyle.italic : null,
       ),
+      prefix: type == MessageTypes.Emote
+          ? TextSpan(
+              text: '${event.senderFromMemoryOrFallback.calcDisplayname()} ',
+              style: const TextStyle(fontStyle: FontStyle.italic),
+            )
+          : null,
+      suffix: edited
+          ? TextSpan(
+              text: '  edited',
+              style: TextStyle(fontSize: 12, color: muted),
+            )
+          : null,
+    );
+    final link = firstLink(body);
+    if (link == null) return text;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        text,
+        LinkPreview(client: event.room.client, url: link, color: color),
+      ],
     );
   }
 
@@ -748,6 +794,52 @@ class _ImageViewer extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ReadBy extends StatelessWidget {
+  const _ReadBy({required this.event, required this.timeline});
+
+  final Event event;
+  final Timeline timeline;
+
+  @override
+  Widget build(BuildContext context) {
+    final client = timeline.room.client;
+    final readers = event.receipts
+        .where((r) => r.user.id != client.userID && r.user.id != event.senderId)
+        .toList();
+    if (readers.isEmpty) return const SizedBox.shrink();
+    final shown = readers.take(5).toList();
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final receipt in shown)
+            Padding(
+              padding: const EdgeInsets.only(left: 2),
+              child: PrismAvatar(
+                name: receipt.user.calcDisplayname(),
+                mxc: receipt.user.avatarUrl,
+                client: client,
+                size: 16,
+              ),
+            ),
+          if (readers.length > shown.length)
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Text(
+                '+${readers.length - shown.length}',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: CupertinoColors.secondaryLabel.resolveFrom(context),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

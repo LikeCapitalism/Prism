@@ -38,7 +38,7 @@ class _AuthScreenState extends State<AuthScreen> {
   String? _nameProblem;
   String _nameChecked = '';
 
-  static const signUpServer = 'unredacted.org';
+  static const signUpServer = AppState.defaultServer;
 
   @override
   void initState() {
@@ -106,19 +106,26 @@ class _AuthScreenState extends State<AuthScreen> {
     }
     final client = PrismScope.read(context).client;
     _Probe result;
-    try {
-      final (_, _, _, metadata) = await client.checkHomeserver(
-        Uri.https(name),
-        fetchAuthMetadata: true,
-      );
-      result = metadata != null ? _Probe.oauth : _Probe.password;
-    } catch (e) {
-      Logs().w('Homeserver check failed for $name', e);
-      result = _Probe.unreachable;
+    result = await _probeHost(client, name);
+    if (result == _Probe.unreachable && !name.startsWith('matrix.')) {
+      result = await _probeHost(client, 'matrix.$name');
     }
     if (!mounted || _probed != name) return;
     setState(() => _probe = result);
     _scheduleNameCheck();
+  }
+
+  Future<_Probe> _probeHost(Client client, String host) async {
+    try {
+      final (_, _, _, metadata) = await client.checkHomeserver(
+        Uri.https(host),
+        fetchAuthMetadata: true,
+      );
+      return metadata != null ? _Probe.oauth : _Probe.password;
+    } catch (e) {
+      Logs().w('Homeserver check failed for $host', e);
+      return _Probe.unreachable;
+    }
   }
 
   void _onUsernameChanged(String value) {
@@ -337,7 +344,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         CupertinoTextFormFieldRow(
                           controller: _server,
                           prefix: const _Label('Server'),
-                          placeholder: 'matrix.org',
+                          placeholder: AppState.defaultServer,
                           keyboardType: TextInputType.url,
                           autocorrect: false,
                           enabled: !_busy,
@@ -446,7 +453,14 @@ class _AuthScreenState extends State<AuthScreen> {
           children: [
             const CupertinoActivityIndicator(radius: 7),
             const SizedBox(width: 8),
-            Text('Checking $_serverName…', style: style),
+            Expanded(
+              child: Text(
+                'Checking $_serverName…',
+                style: style,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         );
       case _Probe.unreachable:

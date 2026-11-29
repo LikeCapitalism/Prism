@@ -7,6 +7,8 @@ import '../theme/palette.dart';
 
 enum ThemeChoice { system, light, dark }
 
+enum BubbleStyle { solid, gradient, prism }
+
 class AppState extends ChangeNotifier with WidgetsBindingObserver {
   AppState({
     required Client client,
@@ -132,6 +134,22 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   NotificationService? notifications;
 
   static const _notificationsKey = 'notifications';
+  static const _bubbleKey = 'bubble_style';
+  static const _firstMessageKey = 'first_message_sent';
+
+  BubbleStyle get bubbleStyle =>
+      BubbleStyle.values[(prefs.getInt(_bubbleKey) ?? 0).clamp(0, 2)];
+
+  Future<void> setBubbleStyle(BubbleStyle value) async {
+    await prefs.setInt(_bubbleKey, value.index);
+    notifyListeners();
+  }
+
+  bool takeFirstMessage() {
+    if (prefs.getBool(_firstMessageKey) ?? false) return false;
+    prefs.setBool(_firstMessageKey, true);
+    return true;
+  }
 
   bool get notificationsEnabled => prefs.getBool(_notificationsKey) ?? true;
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +24,31 @@ class CallService implements WebRTCDelegate {
     },
   ];
 
+  Future<void> prepareAudio({required bool video}) async {
+    try {
+      if (Platform.isIOS) {
+        await rtc.Helper.setAppleAudioConfiguration(
+          rtc.AppleAudioConfiguration(
+            appleAudioCategory: rtc.AppleAudioCategory.playAndRecord,
+            appleAudioCategoryOptions: {
+              rtc.AppleAudioCategoryOption.allowBluetooth,
+              if (video) rtc.AppleAudioCategoryOption.defaultToSpeaker,
+            },
+            appleAudioMode: video
+                ? rtc.AppleAudioMode.videoChat
+                : rtc.AppleAudioMode.voiceChat,
+          ),
+        );
+      } else if (Platform.isAndroid) {
+        await rtc.Helper.setAndroidAudioConfiguration(
+          rtc.AndroidAudioConfiguration.communication,
+        );
+      }
+    } catch (e) {
+      Logs().w('Could not configure call audio', e);
+    }
+  }
+
   void attach(Client client) {
     _voips.putIfAbsent(client, () => VoIP(client, this));
   }
@@ -38,6 +64,7 @@ class CallService implements WebRTCDelegate {
     final partner = room.directChatMatrixID;
     if (voip == null || partner == null || busy) return;
     try {
+      await prepareAudio(video: type == CallType.kVideo);
       final session = await voip.inviteToCall(room, type, userId: partner);
       _active = session;
       _open(session);
@@ -117,6 +144,7 @@ class CallService implements WebRTCDelegate {
   @override
   Future<void> handleNewCall(CallSession session) async {
     _active = session;
+    await prepareAudio(video: session.type == CallType.kVideo);
     final client = session.room.client;
     if (client != state.client) await state.switchTo(client);
     _open(session);

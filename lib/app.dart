@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import 'auth/auth_screen.dart';
+import 'auth/lock_screen.dart';
 import 'home/home_shell.dart';
 import 'onboarding/onboarding_flow.dart';
 import 'state/app_state.dart';
@@ -39,7 +40,10 @@ class _Root extends StatelessWidget {
     final state = PrismScope.of(context);
     final Widget page;
     final String key;
-    if (!state.onboarded) {
+    if (state.onboarded && state.locked) {
+      page = const LockScreen();
+      key = 'lock';
+    } else if (!state.onboarded) {
       page = const OnboardingFlow();
       key = 'onboarding';
     } else if (!state.loggedIn) {

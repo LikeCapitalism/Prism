@@ -119,6 +119,42 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  static const _lockKey = 'app_lock';
+  static const _relockAfter = Duration(seconds: 60);
+  late bool locked = appLockEnabled;
+  DateTime? _backgroundSince;
+
+  bool get appLockEnabled => prefs.getBool(_lockKey) ?? false;
+
+  Future<void> setAppLockEnabled(bool value) async {
+    await prefs.setBool(_lockKey, value);
+    if (!value) locked = false;
+    notifyListeners();
+  }
+
+  void unlock() {
+    locked = false;
+    notifyListeners();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _backgroundSince ??= DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final since = _backgroundSince;
+      _backgroundSince = null;
+      if (appLockEnabled &&
+          !locked &&
+          since != null &&
+          DateTime.now().difference(since) >= _relockAfter) {
+        locked = true;
+        notifyListeners();
+      }
+    }
+  }
+
   @override
   void didChangePlatformBrightness() {
     if (theme == ThemeChoice.system) notifyListeners();

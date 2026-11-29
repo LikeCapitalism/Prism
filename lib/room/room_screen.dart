@@ -8,6 +8,7 @@ import '../utils/format.dart';
 import '../widgets/avatar.dart';
 import 'composer.dart';
 import 'message_bubble.dart';
+import 'pinned_bar.dart';
 import 'room_details.dart';
 
 class RoomScreen extends StatefulWidget {
@@ -27,6 +28,8 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _loadingHistory = false;
   String? _markedRead;
   Event? _replyTo;
+  CachedPresence? _presence;
+  StreamSubscription<CachedPresence>? _presenceSub;
   AppState? _appState;
   Event? _editing;
   StreamSubscription<Object?>? _typingSub;
@@ -35,6 +38,7 @@ class _RoomScreenState extends State<RoomScreen> {
     EventTypes.Message,
     EventTypes.Sticker,
     EventTypes.Encrypted,
+    PollEventContent.startType,
   };
 
   static const _noticeTypes = {
@@ -60,6 +64,20 @@ class _RoomScreenState extends State<RoomScreen> {
     _room = room;
     _appState = PrismScope.read(context)..activeRoomId = room.id;
     _appState?.notifications?.clearRoom(room.id);
+    final partner = room.directChatMatrixID;
+    if (partner != null) {
+      room.client
+          .fetchCurrentPresence(partner)
+          .then((p) {
+            if (mounted) setState(() => _presence = p);
+          })
+          .catchError((_) {});
+      _presenceSub = room.client.onPresenceChanged.stream
+          .where((p) => p.userid == partner)
+          .listen((p) {
+            if (mounted) setState(() => _presence = p);
+          });
+    }
     _typingSub = room.client.onSync.stream
         .where((s) => s.rooms?.join?.containsKey(room.id) ?? false)
         .listen((_) {
@@ -159,6 +177,18 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
+  String? _presenceLabel() {
+    final presence = _presence;
+    if (presence == null) return null;
+    if (presence.currentlyActive == true ||
+        presence.presence == PresenceType.online) {
+      return 'Online';
+    }
+    final last = presence.lastActiveTimestamp;
+    if (last == null) return null;
+    return PrismFormat.lastSeen(last);
+  }
+
   void _openDetails() {
     final room = _room;
     if (room == null) return;
@@ -174,6 +204,7 @@ class _RoomScreenState extends State<RoomScreen> {
       state.activeRoomId = null;
     }
     _typingSub?.cancel();
+    _presenceSub?.cancel();
     _timeline?.cancelSubscriptions();
     _scroll.dispose();
     super.dispose();
@@ -229,7 +260,8 @@ class _RoomScreenState extends State<RoomScreen> {
               ? '${typing.first.calcDisplayname()} is typing…'
               : '${typing.length} people are typing…')
         : room.isDirectChat
-        ? (room.encrypted ? 'End-to-end encrypted' : 'Direct message')
+        ? _presenceLabel() ??
+              (room.encrypted ? 'End-to-end encrypted' : 'Direct message')
         : '${room.summary.mJoinedMemberCount ?? room.getParticipants().length} members';
 
     final timeline = _timeline;
@@ -304,6 +336,7 @@ class _RoomScreenState extends State<RoomScreen> {
         bottom: false,
         child: Column(
           children: [
+            PinnedBar(room: room),
             Expanded(
               child: timeline == null
                   ? const Center(child: CupertinoActivityIndicator())

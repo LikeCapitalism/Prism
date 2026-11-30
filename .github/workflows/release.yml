@@ -67,10 +67,14 @@ jobs:
           flutter build apk --release
           --build-name=${{ needs.version.outputs.name }}
           --build-number=${{ needs.version.outputs.number }}
+          --dart-define=PRISM_UPDATE_REPO=${{ github.repository }}
+          --dart-define=PRISM_VERSION=${{ needs.version.outputs.name }}
       - run: >
           flutter build appbundle --release
           --build-name=${{ needs.version.outputs.name }}
           --build-number=${{ needs.version.outputs.number }}
+          --dart-define=PRISM_UPDATE_REPO=${{ github.repository }}
+          --dart-define=PRISM_VERSION=${{ needs.version.outputs.name }}
       - run: |
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk dist/Prism-${{ needs.version.outputs.name }}-android.apk
@@ -101,6 +105,8 @@ jobs:
           flutter build linux --release
           --build-name=${{ needs.version.outputs.name }}
           --build-number=${{ needs.version.outputs.number }}
+          --dart-define=PRISM_UPDATE_REPO=${{ github.repository }}
+          --dart-define=PRISM_VERSION=${{ needs.version.outputs.name }}
       - run: |
           mkdir -p dist
           tar -czf dist/Prism-${{ needs.version.outputs.name }}-linux-x64.tar.gz \
@@ -126,6 +132,8 @@ jobs:
           flutter build windows --release
           --build-name=${{ needs.version.outputs.name }}
           --build-number=${{ needs.version.outputs.number }}
+          --dart-define=PRISM_UPDATE_REPO=${{ github.repository }}
+          --dart-define=PRISM_VERSION=${{ needs.version.outputs.name }}
       - shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
@@ -154,6 +162,8 @@ jobs:
           flutter build macos --release
           --build-name=${{ needs.version.outputs.name }}
           --build-number=${{ needs.version.outputs.number }}
+          --dart-define=PRISM_UPDATE_REPO=${{ github.repository }}
+          --dart-define=PRISM_VERSION=${{ needs.version.outputs.name }}
       - run: |
           mkdir -p dist
           ditto -c -k --keepParent build/macos/Build/Products/Release/Prism.app \
@@ -181,6 +191,8 @@ jobs:
           flutter build ios --release --no-codesign
           --build-name=${{ needs.version.outputs.name }}
           --build-number=${{ needs.version.outputs.number }}
+          --dart-define=PRISM_UPDATE_REPO=${{ github.repository }}
+          --dart-define=PRISM_VERSION=${{ needs.version.outputs.name }}
       - run: |
           mkdir -p dist/Payload
           cp -R build/ios/iphoneos/Runner.app dist/Payload/Prism.app
@@ -203,7 +215,10 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - run: ls -la dist
+      - run: |
+          cd dist
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
           name: Prism ${{ needs.version.outputs.name }}

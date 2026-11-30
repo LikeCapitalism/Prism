@@ -1,6 +1,6 @@
 <div align="center">
 
-<img width="420" src="assets/branding/logo.png" alt="Prism">
+<img width="420" src="assets/branding/pip/pip-indigo-happy.png" alt="Prism">
 
 # Prism
 

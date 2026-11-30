@@ -8,6 +8,7 @@ import 'services/call_service.dart';
 import 'services/matrix_bootstrap.dart';
 import 'services/notification_service.dart';
 import 'services/push_service.dart';
+import 'settings/update_ui.dart';
 import 'state/app_state.dart';
 
 Future<void> main(List<String> args) async {
@@ -33,12 +34,16 @@ Future<void> main(List<String> args) async {
       await c.dispose();
     }
   }
+  if (await state.updates.applyPendingOnLaunch()) return;
+  await state.updates.cleanUp();
   state.restoreActive();
   final notifications = NotificationService(state);
   state.notifications = notifications;
   await notifications.start();
   state.calls = CallService(state);
   await PushService.init(state: state);
+  state.updates.onPrompt = (_) => showUpdatePrompt(state);
   runApp(PrismApp(state: state));
+  state.updates.start();
   state.syncAppIcon();
 }

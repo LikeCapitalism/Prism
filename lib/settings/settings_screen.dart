@@ -16,6 +16,7 @@ import '../services/app_lock.dart';
 import '../services/app_icon.dart';
 import 'admin_screen.dart';
 import 'app_icon_screen.dart';
+import 'update_ui.dart';
 import 'recovery.dart';
 import 'sessions_screen.dart';
 import 'verification_screen.dart';
@@ -767,6 +768,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   : const SizedBox.shrink(),
             ),
           ),
+          const SliverToBoxAdapter(child: UpdateSection()),
           SliverToBoxAdapter(
             child: CupertinoListSection.insetGrouped(
               header: const Text('ACCOUNT'),

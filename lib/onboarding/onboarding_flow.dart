@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../services/app_lock.dart';
+import '../services/update_service.dart';
 import '../state/app_state.dart';
 import '../widgets/biometric_glyph.dart';
 import '../theme/palette.dart';
@@ -20,6 +23,7 @@ enum _Step {
   server,
   accent,
   security,
+  updates,
   finale,
 }
 
@@ -38,6 +42,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   bool _customServer = false;
   String _preset = AppState.defaultServer;
   final _serverController = TextEditingController();
+  bool _autoUpdate = true;
 
   @override
   void dispose() {
@@ -50,10 +55,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   double get _progress {
     const first = 1;
     final last =
-        _Step.values.indexOf(
-          _biometric == null ? _Step.accent : _Step.security,
-        ) +
-        1;
+        _Step.values.lastIndexWhere((s) => s != _Step.finale && !_skip(s)) + 1;
     return ((_index - first) / (last - first)).clamp(0.0, 1.0);
   }
 
@@ -82,7 +84,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     });
   }
 
-  bool _skip(_Step step) => step == _Step.security && _biometric == null;
+  bool _skip(_Step step) =>
+      (step == _Step.security && _biometric == null) ||
+      (step == _Step.updates && !UpdateService.canInstall);
 
   void _next() {
     var i = _index + 1;
@@ -305,6 +309,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         'Want to keep your chats private? Lock Prism with ${AppLock.label(_biometric ?? BiometricKind.generic)}.',
         MascotMood.curious,
       ),
+      _Step.updates => (
+        'New features land often. Should I keep Prism up to date for you?',
+        MascotMood.wink,
+      ),
       _ => ('', MascotMood.happy),
     };
 
@@ -337,6 +345,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _Step.server => _serverOptions(accent),
       _Step.accent => [_accentGrid(accent)],
       _Step.security => [_securityCard(accent)],
+      _Step.updates => _updateOptions(accent),
       _ => const [],
     };
   }
@@ -618,6 +627,37 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     );
   }
 
+  List<Widget> _updateOptions(PrismAccent accent) {
+    return [
+      OptionCard(
+        title: 'Automatically',
+        subtitle: Platform.isAndroid
+            ? 'Download updates in the background. You just tap Install'
+            : 'Download updates in the background and install on restart',
+        leading: OptionGlyph(
+          icon: CupertinoIcons.arrow_2_circlepath,
+          color: accent.color,
+        ),
+        trailing: _Pill(label: 'Recommended', color: accent.color),
+        selected: _autoUpdate,
+        onTap: () => setState(() => _autoUpdate = true),
+      ),
+      const SizedBox(height: 12),
+      OptionCard(
+        title: 'Ask me first',
+        subtitle: 'Let me know when there is a new version',
+        leading: const OptionGlyph(
+          icon: CupertinoIcons.bell_fill,
+          color: Color(0xFFFF9500),
+        ),
+        selected: !_autoUpdate,
+        onTap: () => setState(() => _autoUpdate = false),
+      ),
+      const SizedBox(height: 16),
+      _caption('You can change this anytime in Settings.'),
+    ];
+  }
+
   Widget _securityCard(PrismAccent accent) {
     final kind = _biometric ?? BiometricKind.generic;
     final label = AppLock.label(kind);
@@ -700,6 +740,13 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         onPressed: _customServer && _server.isEmpty ? null : _next,
       ),
       _Step.accent => ChunkyButton(label: 'Looks great', onPressed: _next),
+      _Step.updates => ChunkyButton(
+        label: 'Continue',
+        onPressed: () async {
+          await PrismScope.read(context).setAutoUpdate(_autoUpdate);
+          _next();
+        },
+      ),
       _Step.security => Column(
         mainAxisSize: MainAxisSize.min,
         children: [

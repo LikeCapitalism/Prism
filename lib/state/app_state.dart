@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/app_icon.dart';
 import '../services/call_service.dart';
 import '../services/notification_service.dart';
+import '../services/update_service.dart';
 import '../theme/palette.dart';
 import '../widgets/prism_mascot.dart';
 
@@ -238,6 +239,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   static const _experienceKey = 'experience';
   static const _wantsSignUpKey = 'wants_sign_up';
   static const _iconMoodKey = 'icon_mood';
+  static const _autoUpdateKey = 'auto_update';
+
+  late final UpdateService updates = UpdateService(prefs)
+    ..autoUpdate = () => autoUpdate;
+
+  bool get autoUpdate => prefs.getBool(_autoUpdateKey) ?? true;
+
+  Future<void> setAutoUpdate(bool value) async {
+    await prefs.setBool(_autoUpdateKey, value);
+    notifyListeners();
+  }
 
   MascotMood get iconMood {
     final name = prefs.getString(_iconMoodKey);
